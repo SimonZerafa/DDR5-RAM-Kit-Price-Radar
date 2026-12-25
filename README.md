@@ -49,3 +49,6 @@ node --check static/app.js
 - **Shop MCP & UCP Expansion Notes**: [docs/shop-mcp-expansion-notes.md](docs/shop-mcp-expansion-notes.md)
 - **NVMe SSD Project Reuse & Shared-Module Plan**: [docs/NVME_PROJECT_REUSE_PLAN.md](docs/NVME_PROJECT_REUSE_PLAN.md)
 - **Manual Amazon UK Search Links**: [docs/AMAZON_UK_SEARCH_LINKS.md](docs/AMAZON_UK_SEARCH_LINKS.md)
+
+## Licence
+Licensed under the **GNU Affero General Public License v3.0 (`AGPL-3.0`)** — see [LICENSE](LICENSE).
