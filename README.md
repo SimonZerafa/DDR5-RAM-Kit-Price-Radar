@@ -1,6 +1,6 @@
-# UK DDR5 RAM Kit Price Radar (All Speeds: 4800–9600+ MT/s)
+# DDR5 RAM Kit Price Radar (UK — 4800–9600+ MT/s)
 
-A live UK price comparison and short-term sales web application with separate price lists for **Single Modules (`1×16GB`, `1×24GB`, `1×32GB`)** and **Dual-Channel Kits (`2×8GB`, `2×16GB`, `2×24GB`, `2×32GB`, `2×64GB`)** across all DDR5 speeds from JEDEC minimums (**4800 / 5200 MT/s**) up to extreme OC / CUDIMM kits (**6400–9600+ MT/s**), with multi-speed selection, CAS timing, true first-word latency (ns), cooler-clearance module heights, kit colour decoding, manufacturer spec links, and automatic **Potentially Problematic** flagging for listings priced 5% or more below the lowest purchasable direct UK supplier price.
+A live UK price-comparison and short-term sales web application with separate price lists for **Single Modules (`1×16GB`, `1×24GB`, `1×32GB`)** and **Dual-Channel Kits (`2×8GB`, `2×16GB`, `2×24GB`, `2×32GB`, `2×64GB`)** across all DDR5 speeds from JEDEC minimums (**4800 / 5200 MT/s**) up to extreme OC / CUDIMM kits (**6400–9600+ MT/s**), featuring multi-speed selection, CAS timing, true first-word latency (ns), cooler-clearance module heights, kit colour decoding, manufacturer spec links, and automatic **Potentially Problematic** flagging for listings priced 5% or more below the lowest purchasable direct UK supplier price.
 
 ## Features
 - **Live Concurrent UK Web Scraper (`scraper/sources.py`)**: Queries **12 UK retailers & Storefront/Shop-MCP APIs** simultaneously:
@@ -20,7 +20,7 @@ A live UK price comparison and short-term sales web application with separate pr
 - **Polite Per-Host Rate Limiting & Cooldown (`scraper/http_client.py`, `server.py`)**:
   - Enforces per-domain concurrency caps and request spacing (`_HOST_LIMIT_OVERRIDES` down to `(1, 2.5s)` for strict storefronts), `429`/`503` `Retry-After` backoff, and a `45s` server scan cooldown countdown.
 - **Streaming SSE UI, Local Persistence & Exports (`server.py`, `static/`)**:
-  - Real-time SSE scan progress, live Local & Unix clocks (clicking opens `time.is` / `time.is/Unix_time` popups), **3-way sliding theme switcher (`Dark` | `Dawn` *(Firefox Slate palette)* | `Light`)** (`static/theme.css` respecting OS preference + `localStorage`), fluid full-width responsive UI, saved local snapshots (`data/`), `Ambiguous Description` vendor contact/email cards with **needed-info checklists, one-click likely resolutions, and auto-analysed resolution notes** (`data/ambiguous_resolutions.json`), CSV (`/api/export.csv`), and GFM Markdown (`/api/export.md` / client export).
+  - **3-Way Theme Switcher & Persistence**: Real-time SSE scan progress, live Local & Unix clocks (clicking opens `time.is` / `time.is/Unix_time` popups), **3-way sliding theme switcher** (`Dark` | `Dawn` *(Firefox Slate palette)* | `Light`, defined in `static/theme.css` and respecting OS preference + `localStorage`), fluid full-width responsive UI, saved local snapshots (`data/`), `Ambiguous Descriptions` vendor contact/email cards with **needed-info checklists, one-click likely resolutions, and auto-analysed resolution notes** (`data/ambiguous_resolutions.json`), CSV (`/api/export.csv`), and GFM Markdown (`/api/export.md` / client export).
 
 ## Setup & Running Locally
 Requires **Python 3.11+** (and optionally `poppler-utils` / `pdftotext` for parsing Kingston PDF datasheets).
@@ -48,3 +48,4 @@ node --check static/app.js
 - **Manufacturer Spec & MPN URL Lookup Notes**: [docs/manufacturer-spec-lookup-notes.md](docs/manufacturer-spec-lookup-notes.md)
 - **Shop MCP & UCP Expansion Notes**: [docs/shop-mcp-expansion-notes.md](docs/shop-mcp-expansion-notes.md)
 - **NVMe SSD Project Reuse & Shared-Module Plan**: [docs/NVME_PROJECT_REUSE_PLAN.md](docs/NVME_PROJECT_REUSE_PLAN.md)
+- **Manual Amazon UK Search Links**: [docs/AMAZON_UK_SEARCH_LINKS.md](docs/AMAZON_UK_SEARCH_LINKS.md)

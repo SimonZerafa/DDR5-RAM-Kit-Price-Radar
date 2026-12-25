@@ -30,7 +30,7 @@ The MPN reference database and clickable badge workflow are **now implemented** 
   - **Corsair**: `164 / 178` have MPN
   - **Kingston**: `70 / 76` have MPN
   - **G.Skill**: `70 / 70` have MPN
-  - **Klevv**: `39 / 40` have MPN
+  - **KLEVV**: `39 / 40` have MPN
   - **V-Color**: `26 / 34` have MPN
   - **Other**: `26 / 32` have MPN
   - **ADATA**: `25 / 26` have MPN
@@ -47,7 +47,7 @@ The MPN reference database and clickable badge workflow are **now implemented** 
    - **Corsair**: `https://www.corsair.com/uk/en/search?q=CMK32GX5M2B6000Z30` → **`HTTP 200 text/html`** (`374,353` bytes, server-rendered HTML). Clean 2-step lookup (search by MPN → open `/uk/en/p/memory/...` product spec JSON/DOM) covers **164** additional kits (~34% of all MPN-backed listings).
 2. **Medium Complexity (Custom per-brand search + HTML/PDF parsing)**:
    - **G.Skill**: Guessing `https://www.gskill.com/specification/{MPN}-specification` returns **`HTTP 404`**; requires querying G.Skill's search endpoint to resolve internal numeric product IDs first (note: G.Skill MPNs already encode `CL-tRCD-tRP` cleanly).
-   - **TeamGroup, ADATA/XPG, Klevv, V-Color, Patriot, Lexar, Silicon Power, PNY**: Use series landing pages, per-brand search endpoints, or multi-SKU PDF brochures requiring dedicated adapters per vendor.
+   - **TeamGroup, ADATA/XPG, KLEVV, V-Color, Patriot, Lexar, Silicon Power, PNY**: Use series landing pages, per-brand search endpoints, or multi-SKU PDF brochures requiring dedicated adapters per vendor.
 3. **High Complexity / Bot-Gated**:
    - **Crucial**: `https://www.crucial.com/memory/ddr5/cp2k16g60c36u5b` returned **`HTTP 200 text/html`** with a **`269`-byte** stub rather than product specifications (requires browser/WAF session or Micron component lookup).
    - **No MPN (`50 / 529`, `9.5%`)**: Listings lacking MPN in title/card require retailer page fetch first (`_lookup_retailer_product_page()`).

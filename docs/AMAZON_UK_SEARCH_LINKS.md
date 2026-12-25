@@ -3,7 +3,7 @@
 Manual browser search URLs for **Amazon UK** scoped to the **Computer Memory** category (`rh=n%3A430511031`). Each link targets desktop **DDR5** kits while excluding `DDR4`, `DDR3`, `SODIMM`, `CSODIMM`, and conflicting kit sizes across unspaced, spaced, and quoted-bracketed forms.
 
 > [!NOTE]
-> Automated scraping in [`scrape_amazon_uk()`](../scraper/sources.py#L673-L761) is currently blocked by Amazon UK's `bm-verify` anti-bot check, so these links are maintained for manual browser lookups and future refinement.
+> Automated scraping for Amazon UK was removed because requests are blocked by Amazon UK's `bm-verify` anti-bot check, so these links are maintained for manual browser lookups and future refinement.
 
 ---
 

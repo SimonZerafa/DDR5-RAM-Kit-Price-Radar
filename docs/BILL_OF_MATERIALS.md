@@ -1,7 +1,7 @@
 # Bill of Materials (BOM) & Compatibility Reference
 
-**Project:** UK DDR5 RAM Kit Price Radar  
-**Last Verified:** `2026-12-24` on Linux (`x86_64`)
+**Project:** DDR5 RAM Kit Price Radar  
+**Last Verified:** `2026-12-25` on Linux (`x86_64`)
 
 ---
 
@@ -9,7 +9,7 @@
 
 | Scope | Compatible Version | Notes |
 | :--- | :--- | :--- |
-| **Verified Runtime (Current)** | **Python `3.14.10`** | Tested and running cleanly across all **32 unit tests** and live server/SSE endpoints. |
+| **Verified Runtime (Current)** | **Python `3.14.10`** | Tested and running cleanly across all **44 unit tests** and live server/SSE endpoints. |
 | **Installed Stack Floor** | **Python `>= 3.11.5`** | Required by the currently installed transitive dependency `soupsieve 4.1.4` (`Requires-Python: >=3.11.5`); `requests 2.34.2` / `urllib3 2.8.0` require `>=3.10`. |
 | **Source Code & Stdlib Floor** | **Python `>= 3.9`** *(or `>= 3.7`)* | Code relies on `from __future__ import annotations` (3.7+), `http.server.ThreadingHTTPServer` (3.7+), `dataclasses` (3.7+), `concurrent.futures`, and `pathlib`. Running on Python 3.9/3.10 requires compatible earlier releases of `soupsieve`/`requests`/`urllib3`. |
 | **Recommended Versions** | **Python `3.11` – `3.14`** | All language features and installed third-party packages align cleanly with zero polyfills. |
@@ -50,7 +50,7 @@ pip install "requests>=2.31" "beautifulsoup4>=4.12" "lxml>=5.0"
 | **`pdftotext`** (`poppler-utils`) | `/usr/bin/pdftotext` (`26.12.0`) | **Optional** (Recommended) | Invoked via `subprocess.run(["pdftotext", "-", "-"])` in `scraper/timings.py` to parse DDR5 timing tuples from official Kingston PDF datasheets (`https://www.kingston.com/datasheets/{MPN}.pdf`). If absent, datasheet lookup returns `None` cleanly without failing scans. |
 
 ### Desktop Client / Browser Capabilities (`static/`)
-- **Modern Web Browser** (verified against Firefox layout/scrolling behavior and headless Chromium):
+- **Modern Web Browser** (verified against Firefox layout/scrolling behaviour and headless Chromium):
   - **JS APIs:** ES2020+ (`Set`, optional chaining, `Intl`/locale time formatting), `EventSource` (SSE progress streaming), `fetch`, `localStorage`, `Blob` / `URL.createObjectURL` (GFM Markdown client export), and `navigator.clipboard` (with `textarea` + `execCommand("copy")` fallback).
   - **CSS Features:** `overflow: clip`, `scrollbar-gutter: stable`, `overscroll-behavior-y`, `clamp()`, `:has()`, CSS Grid `minmax(min(...), 1fr)`, and `conic-gradient`.
 - **Desktop Mail Client / OS `mailto:` Handler** *(optional)*: Used when clicking **`✉ Email Vendor`** or **`✉ Draft Email`** in **Ambiguous Descriptions**; **`Copy Report`** works in-browser without an email client.
@@ -63,7 +63,7 @@ pip install "requests>=2.31" "beautifulsoup4>=4.12" "lxml>=5.0"
 | :--- | :--- | :--- | :--- |
 | Scan UK, Overclockers UK, Box.co.uk, AWD-IT, Novatech, Corsair UK, MemoryC UK, PC Parts UK | Public HTTPS storefront HTML & JSON-LD/state (`SOURCE_REGISTRY`) | None | Accessed under `HostRateLimiter` (`max_per_host=2`, `0.4s` spacing, `_HOST_LIMIT_OVERRIDES`, `429`/`503` backoff) + `45s` scan cooldown. |
 | **Back to the Office** (`backtotheoffice.co.uk/api/2025-01/graphql.json`) | Public Shopify Storefront GraphQL API | Storefront public token | Paginates `collection(handle: "ddr5-ram")` (`250`/page) with Icepim attribute parsing and server/RDIMM/ECC filtering, avoiding storefront `HTTP 429` limits. |
-| **Computer Orbit & Silicon Power UK** via **Shop MCP** (`mcp.shop.com`) | Anonymous JSON-RPC catalog API | None | Queries Shopify's Shop MCP catalog (`search_catalog` scoped to `GB`/`GBP`) to avoid direct storefront `HTTP 429` limits while capturing prices, timings, MPNs, and dimensions. |
+| **Computer Orbit & Silicon Power UK** via **Shop MCP** (`mcp.shop.com`) | Anonymous JSON-RPC catalogue API | None | Queries Shopify's Shop MCP catalogue (`search_catalog` scoped to `GB`/`GBP`) to avoid direct storefront `HTTP 429` limits while capturing prices, timings, MPNs, and dimensions. |
 | **Manufacturer Spec, Height & MPN Feeds** (`kingston.com`, `corsair.com`, `gskill.com`, `klevv.com`, `v-color.com` / `v-color.net`, `teamgroupinc.com`, `patriotmemory.com`) | Public HTTPS PDFs, FAQ/spec HTML, JSON assets | None | Cached locally for `7` days (`dimensions_cache.json` / `timings_cache.json`) or `90` days verified / `14` days backoff (`mpn_specs_db.json`) with offline curated fallbacks. |
 | **eBay UK Browse API** (`api.ebay.com`) | Official REST API + OAuth2 | `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET` | Optional env vars. When unset, eBay source reports `"needs_key"` gracefully without affecting the other 11 sources. |
 | **CeX UK, PCPartPicker UK, CCL Online, PriceSpy UK, eBay Web Search, Google MPN Search, `time.is`** | Manual browser outbound links | None | Unverified MPN badges link to a Google Search (`"MPN" OR (<Brand> DDR5 ...)`) for close alternatives; Live/Unix clocks link to `time.is`; Cloudflare-gated stores remain footer links. |
@@ -76,7 +76,7 @@ pip install "requests>=2.31" "beautifulsoup4>=4.12" "lxml>=5.0"
 | :--- | :--- | :--- | :--- |
 | `data/listings_snapshot.json` | JSON (`sodimm_0`, `sodimm_1`) | `server.py` | Stores the last scan results (`listings`, `ambiguous_listings`, `kit_baselines`, `sources`, `scanned_at`) across restarts; re-hydrated offline at startup. |
 | `data/timings_cache.json` | JSON (`url`, `mpn`, `vcolor_db`, `teamgroup_db`, `klevv_db`, `xpg_db`) | `scraper/timings.py` | Persistent cache of enriched MPNs, CAS latencies, timing strings, negative URL markers, and 7-day V-Color/TeamGroup/KLEVV/XPG spec DBs. |
-| `data/dimensions_cache.json` | JSON (per-brand catalogs) | `scraper/dimensions.py` | Persistent 7-day cache of official DDR5 module series heights (`mm`) from G.Skill, KLEVV, V-Color, and TeamGroup (paired with curated spec matrices for Kingston, Silicon Power, and Patriot/Viper). |
+| `data/dimensions_cache.json` | JSON (per-brand catalogues) | `scraper/dimensions.py` | Persistent 7-day cache of official DDR5 module series heights (`mm`) from G.Skill, KLEVV, V-Color, and TeamGroup (paired with curated spec matrices for Kingston, Silicon Power, and Patriot/Viper). |
 | `data/mpn_specs_db.json` | JSON (`version`, `entries`) | `scraper/mpn_db.py` | Persistent verified MPN-to-manufacturer URL database (`90`-day verified TTL, `14`-day unresolved backoff, plus Corsair UK search offer prices). |
 | `data/ambiguous_resolutions.json` | JSON (`version`, `entries`) | `scraper/resolutions.py` | Stores user/vendor resolution notes, selected likely-resolution choices, parsed overrides (`kit_config`, `mpn`, `speed_mt`, `timings`), and open/resolved/excluded state overlaid non-destructively at runtime. |
 | Browser `localStorage` (`uk_ddr5_radar_ui_state_v1`, `uk_ddr5_radar_theme_v1`) | JSON / string | `static/app.js` | Remembers selected kit tab, speed chips, dropdown filters (`CL`, `retailer`, `profile`, `colour`, `condition`), `maxPrice`, `maxHeight`, `limit`, toggles, view mode, and 3-way theme (`Dark` / `Dawn` [`slate`] / `Light` in `static/theme.css`). |
@@ -84,7 +84,7 @@ pip install "requests>=2.31" "beautifulsoup4>=4.12" "lxml>=5.0"
 ---
 
 ## 6. Development & Test Tooling *(Not Required in Production)*
-- **Unit Test Runner:** Built-in Python `unittest` (`python3 -m unittest discover -s tests -v`, **38 tests**).
+- **Unit Test Runner:** Built-in Python `unittest` (`python3 -m unittest discover -s tests -v`, **44 tests**).
 - **Frontend Syntax Check:** Node.js syntax validator (`node --check static/app.js`).
 - **UI Verification Tools Used During Development:** Headless Chromium (`/usr/bin/chromium`) + Node.js (`v22`) CDP inspection scripts (optional; not imported or invoked by the application).
 
@@ -131,7 +131,7 @@ pip install "requests>=2.31" "beautifulsoup4>=4.12" "lxml>=5.0"
 | **Header Clocks** | `https://time.is/`, `https://time.is/Unix_time` | `static/index.html`, `static/app.js` (clickable Local & Unix clock links opening sized popups). |
 | **MPN Fallback Search** | `https://www.google.com/search?q=...` | `static/app.js` (`🔍` search link on MPN badges without a cached `mfg_url`). |
 | **Footer Price-Check Links** | `https://uk.pcpartpicker.com/products/memory/...`, `https://uk.webuy.com/search?stext=ddr5+...`, `https://www.cclonline.com/search/?q=ddr5`, `https://pricespy.co.uk/search?search=ddr5`, `https://www.ebay.co.uk/sch/i.html?_nkw=ddr5+...` | `static/index.html`, `static/app.js` (dynamically updates PCPartPicker filters to active kit/speed range). |
-| **Vendor Support / Contact Pages** | `https://www.scan.co.uk/help/contact`, `https://help.overclockers.co.uk/hc/en-gb/requests/new`, `https://www.box.co.uk/contact-us`, `https://www.awd-it.co.uk/contact`, `https://www.novatech.co.uk/contact.html`, `https://www.amazon.co.uk/gp/help/customer/contact-us`, `https://help.corsair.com/`, `https://www.memoryc.com/help/contact.html`, `https://www.ebay.co.uk/help/home`, `https://www.hotukdeals.com/`, `https://computerorbit.com`, `https://siliconpoweruk.com`, `https://pcpartsuk.co.uk` | `scraper/models.py` (`VENDOR_CONTACTS` used in **Ambiguous Descriptions** vendor report cards). |
+| **Vendor Support / Contact Pages** | `https://www.scan.co.uk/help/contact`, `https://help.overclockers.co.uk/hc/en-gb/requests/new`, `https://www.box.co.uk/contact-us`, `https://www.awd-it.co.uk/contact`, `https://www.novatech.co.uk/contact.html`, `https://www.amazon.co.uk/gp/help/customer/contact-us`, `https://help.corsair.com/`, `https://www.memoryc.com/help/contact.html`, `https://www.ebay.co.uk/help/home`, `https://www.hotukdeals.com/`, `https://computerorbit.com`, `https://siliconpoweruk.com`, `https://pcpartsuk.co.uk`, `https://www.backtotheoffice.co.uk/pages/contact` | `scraper/models.py` (`VENDOR_CONTACTS` used in **Ambiguous Descriptions** vendor report cards). |
 
 ### 7.4 Reference Documentation & Design Assets *(Offline / Reference Only)*
 
