@@ -1,0 +1,403 @@
+/**
+ * UK DDR5 RAM Kit Price Radar — Colour Theme Tokens
+ *
+ * Centralizes every surface, text, border, status, badge, and module-swatch colour so
+ * Light Mode or high-contrast palettes can override a single `[data-theme="light"]` block
+ * without hunting down literals across `styles.css` or `app.js`.
+ *
+ * Selector cross-reference notes alongside each token group identify exact consumers in `styles.css`.
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* Core backgrounds & surfaces (used by `html`, `body`, `.surface` panels, `.speed-filter-row`, `.speed-chip-count`, `.baseline-banner`) */
+  --bg: #0b0f17;
+  --bg-glow: #132038;                  /* Top-left radial glow on `body` */
+  --surface: #121826;                  /* Cards, panels, tabs, modals (`.scan-progress`, `.kpi-card`, `.controls-panel`, `.table-card`, `.compare-card`) */
+  --surface-2: #182133;                /* Nested cards, inputs, table `th`, inactive pills/buttons */
+  --surface-inset: rgba(15, 23, 42, 0.55);        /* `.speed-filter-row` container */
+  --surface-inset-strong: rgba(15, 23, 42, 0.7);  /* `.speed-chip-count` pill */
+  --surface-panel-deep: rgba(15, 23, 42, 0.75);   /* `.baseline-banner` strip above main table */
+
+  /* Borders & dividers (used by panels, buttons, table grid, and row hover states) */
+  --border: #263248;                   /* Default hairline borders across cards, inputs, buttons */
+  --border-subtle: rgba(38, 50, 72, 0.65);        /* `.listings-table td` horizontal dividers */
+  --border-hover: #475569;             /* Hover outline on `.btn-secondary`, `.kit-tab`, `.speed-preset-btn` */
+  --row-hover: rgba(56, 189, 248, 0.04);          /* `.listings-table tbody tr:hover td` subtle row highlight */
+
+  /* Core typography (used by headings, body copy, secondary metadata, and `.badge-mpn`) */
+  --text: #e8eef9;
+  --muted: #94a3b8;
+  --ink-mpn: #cbd5e1;                  /* Monospace `.badge-mpn` text */
+
+  /* Primary emerald accent (used by `.btn-primary`, `.kit-tab.active`, `.kpi-highlight`, `.badge-stock-in`, `.badge-height-low`, `.price-now`, `.source-count`, `#1` rank) */
+  --accent: #10b981;
+  --accent-hover: #34d399;             /* `.btn-primary:hover` */
+  --on-accent: #041b13;                /* Dark ink/dot inside solid `--accent` `.btn-primary` */
+  --accent-dim: rgba(16, 185, 129, 0.14);
+  --accent-soft: rgba(16, 185, 129, 0.08);        /* `.kpi-highlight` gradient top, `.ambiguous-fix` callout */
+  --accent-border-soft: rgba(16, 185, 129, 0.25); /* `.ambiguous-fix` border */
+  --accent-border: rgba(16, 185, 129, 0.4);       /* `.source-pill.ok`, `.badge-height-low`, `.badge-stock-in` */
+  --accent-border-strong: rgba(16, 185, 129, 0.45);/* `.kit-tab.active .kit-tab-count`, `.kpi-highlight` */
+  --accent-border-active: rgba(16, 185, 129, 0.5); /* `.speed-preset-btn.active`, checked `.toggle-pill` */
+  --accent-ink: #6ee7b7;               /* Prices (`.price-now`, `.sale-price-now`), active counts/ranks, OK badges */
+  --accent-ink-soft: #a7f3d0;          /* `.ambiguous-fix` readable emerald text */
+
+  /* Brand badge (`.brand-badge` square UK mark in `.topbar`) */
+  --brand-grad: linear-gradient(135deg, #10b981, #0ea5e9);
+  --brand-ink: #05131c;
+
+  /* Info blue tokens (used by `.clock-unix`, `.clock-link:hover`, `.kit-tab-tag`, `.speed-chip.active`, `.badge-speed`, `.badge-height`, `.badge-issue-type`, `.btn-email`) */
+  --blue: #38bdf8;
+  --blue-dim: rgba(56, 189, 248, 0.14);
+  --blue-tint: rgba(56, 189, 248, 0.12);
+  --blue-tint-btn: rgba(56, 189, 248, 0.15);
+  --blue-tint-strong: rgba(56, 189, 248, 0.2);
+  --blue-tint-btn-hover: rgba(56, 189, 248, 0.24);
+  --blue-border: rgba(56, 189, 248, 0.35);
+  --blue-border-strong: rgba(56, 189, 248, 0.45);
+  --blue-border-hover: rgba(56, 189, 248, 0.6);
+  --blue-border-bright: rgba(56, 189, 248, 0.65);
+  --blue-ink: #7dd3fc;
+  --blue-ink-chip: #bae6fd;
+  --blue-ink-hover: #e0f2fe;
+
+  /* Amber warning / sale tokens (used by cooldown CTA, `.kpi-sale`, `.sales-spotlight`, `.badge-mpn-warn`, `.badge-height-warn`, `.badge-color-warn`, `.badge-sale`, `.ambiguous-panel`, `.ambiguous-summary`) */
+  --amber: #f59e0b;
+  --amber-dim: rgba(245, 158, 11, 0.15);
+  --amber-soft: rgba(245, 158, 11, 0.07);         /* `.kpi-sale` gradient top */
+  --amber-tint-hover: rgba(245, 158, 11, 0.24);   /* `.badge-mpn-warn.badge-mpn-link:hover` */
+  --amber-border-soft: rgba(245, 158, 11, 0.35);  /* `.btn-chip`, `.source-pill.empty`, `.sales-spotlight`, `.badge-stock-pre`, `.ambiguous-panel` */
+  --amber-border: rgba(245, 158, 11, 0.4);        /* `.kpi-sale`, `.badge-sale` */
+  --amber-border-strong: rgba(245, 158, 11, 0.45);/* `.btn-primary.is-cooldown`, `.badge-height-warn`, `.badge-color-warn`, `.ambiguous-count-pill` */
+  --amber-border-mid: rgba(245, 158, 11, 0.5);    /* `.badge-ambiguous` */
+  --amber-border-bright: rgba(245, 158, 11, 0.55);/* `.badge-mpn-warn` */
+  --amber-border-hover: rgba(251, 191, 36, 0.85); /* `.badge-mpn-warn.badge-mpn-link:hover` */
+  --amber-ink: #fbbf24;
+  --amber-ink-soft: #fcd34d;           /* `.badge-stock-pre` Pre-Order text */
+  --amber-ink-bright: #fde68a;         /* `.ambiguous-summary`, `.badge-mpn-warn:hover` */
+
+  /* Rose / danger / problematic tokens (used by `.source-pill.error`, `.badge-voucher`, `.badge-stock-out`, `.badge-problematic`, `tr.row-problematic`, `.manual-pill-cex`) */
+  --red: #f43f5e;
+  --red-dim: rgba(244, 63, 94, 0.15);
+  --red-row: rgba(244, 63, 94, 0.06);             /* `tr.row-problematic td` base tint */
+  --red-row-soft: rgba(244, 63, 94, 0.07);        /* `.sale-card.card-problematic`, `.compare-offer-row.row-problematic` */
+  --red-soft: rgba(244, 63, 94, 0.08);            /* `.manual-pill-cex` */
+  --red-row-hover: rgba(244, 63, 94, 0.11);       /* `tr.row-problematic:hover td` */
+  --red-border-soft: rgba(244, 63, 94, 0.35);     /* `.source-pill.error`, `.badge-stock-out` */
+  --red-border: rgba(244, 63, 94, 0.4);           /* `.badge-voucher` */
+  --red-border-strong: rgba(244, 63, 94, 0.45);   /* `.manual-pill-cex` */
+  --red-border-bright: rgba(244, 63, 94, 0.55);   /* `.badge-problematic`, `.card-problematic` */
+  --red-border-hover: #fb7185;         /* `.manual-pill-cex:hover` */
+  --red-ink: #fda4af;
+  --red-ink-hover: #fecdd3;            /* `.manual-pill-cex:hover` */
+
+  /* Special badge tokens (`CL`, `EXPO 1.2 / ULL`, Kit Colour `.color-swatch`, multi-stop `.badge-rgb`) */
+  --purple-bg: rgba(139, 92, 246, 0.14);          /* `.badge-cl` */
+  --purple-border: rgba(139, 92, 246, 0.35);      /* `.badge-cl` */
+  --purple-ink: #c4b5fd;                          /* `.badge-cl` */
+
+  --ull-bg: linear-gradient(135deg, rgba(237, 28, 36, 0.2), rgba(249, 115, 22, 0.14)); /* `.badge-expo-ull` */
+  --ull-border: rgba(249, 115, 22, 0.55);         /* `.badge-expo-ull` */
+  --ull-ink: #fdba74;                             /* `.badge-expo-ull` */
+
+  --sodimm-bg: rgba(20, 184, 166, 0.16);          /* `.badge-sodimm` laptop module pill */
+  --sodimm-border: rgba(45, 212, 191, 0.52);      /* `.badge-sodimm` */
+  --sodimm-ink: #5eead4;                          /* `.badge-sodimm` */
+
+  --neutral-badge-bg: rgba(148, 163, 184, 0.12);  /* `.badge-color` neutral pill */
+  --neutral-badge-border: rgba(148, 163, 184, 0.32); /* `.badge-color` outline */
+  --swatch-ring: rgba(255, 255, 255, 0.35);       /* `.color-swatch` outer ring (important for White dots) */
+
+  --rgb-bg:
+    linear-gradient(135deg, rgba(244, 63, 94, 0.14), rgba(16, 185, 129, 0.12) 50%, rgba(56, 189, 248, 0.16)) padding-box,
+    linear-gradient(#141d2e, #141d2e) padding-box,
+    linear-gradient(115deg, #fb7185, #fbbf24, #34d399, #38bdf8, #c084fc) border-box; /* `.badge-rgb` multi-layer gradient pill */
+  --rgb-shadow: 0 0 10px rgba(56, 189, 248, 0.14), inset 0 0 8px rgba(168, 85, 247, 0.12);
+  --rgb-dot-bg: conic-gradient(#ff4d6d, #fbbf24, #22c55e, #38bdf8, #a855f7, #ff4d6d); /* `.rgb-dot` indicator */
+  --rgb-dot-shadow: 0 0 6px rgba(56, 189, 248, 0.45);
+  --rgb-r: #ff6b8b;                    /* `.rgb-r` R letter */
+  --rgb-g: #4ade80;                    /* `.rgb-g` G letter */
+  --rgb-b: #38bdf8;                    /* `.rgb-b` B letter */
+
+  /* Physical module heatspreader swatch colours (mapped via `.swatch-*` classes by `renderColorBadge()` in `app.js`) */
+  --swatch-black: #18181b;
+  --swatch-blackout: #111827;
+  --swatch-obsidian: #1f2937;
+  --swatch-charcoal: #374151;
+  --swatch-white: #f8fafc;
+  --swatch-silver: #cbd5e1;
+  --swatch-chrome: #e2e8f0;
+  --swatch-grey: #64748b;
+  --swatch-cool-grey: #94a3b8;
+  --swatch-graphite: #4b5563;
+  --swatch-gunmetal: #475569;
+  --swatch-titanium: #94a3b8;
+  --swatch-gold: #eab308;
+  --swatch-red: #ef4444;
+  --swatch-pink: #ec4899;
+  --swatch-blue: #3b82f6;
+  --swatch-green: #22c55e;
+  --swatch-orange-tuf: #f97316;
+  --swatch-torque: #64748b;
+  --swatch-default: #94a3b8;
+}
+
+.swatch-black { background: var(--swatch-black); }
+.swatch-blackout { background: var(--swatch-blackout); }
+.swatch-obsidian { background: var(--swatch-obsidian); }
+.swatch-charcoal { background: var(--swatch-charcoal); }
+.swatch-white { background: var(--swatch-white); }
+.swatch-silver { background: var(--swatch-silver); }
+.swatch-chrome { background: var(--swatch-chrome); }
+.swatch-grey { background: var(--swatch-grey); }
+.swatch-cool-grey { background: var(--swatch-cool-grey); }
+.swatch-graphite { background: var(--swatch-graphite); }
+.swatch-gunmetal { background: var(--swatch-gunmetal); }
+.swatch-titanium { background: var(--swatch-titanium); }
+.swatch-gold { background: var(--swatch-gold); }
+.swatch-red { background: var(--swatch-red); }
+.swatch-pink { background: var(--swatch-pink); }
+.swatch-blue { background: var(--swatch-blue); }
+.swatch-green { background: var(--swatch-green); }
+.swatch-orange-tuf { background: var(--swatch-orange-tuf); }
+.swatch-torque { background: var(--swatch-torque); }
+.swatch-default { background: var(--swatch-default); }
+
+/* ============================================================================
+ * Light Mode Theme Overrides (`[data-theme="light"]`)
+ * ============================================================================
+ */
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Core backgrounds & surfaces (softened matte slate-paper tones to avoid pure-white glare) */
+  --bg: #dfe6ee;
+  --bg-glow: #d0dfef;
+  --surface: #edf2f7;
+  --surface-2: #e3ebf3;
+  --surface-inset: #d6e0ec;
+  --surface-inset-strong: rgba(15, 23, 42, 0.1);
+  --surface-panel-deep: #e5edf5;
+
+  /* Borders & dividers */
+  --border: #b8c5d6;
+  --border-subtle: #d2dce7;
+  --border-hover: #8a9bb2;
+  --row-hover: rgba(2, 132, 199, 0.08);
+
+  /* Core typography */
+  --text: #0f172a;
+  --muted: #3f4e63;
+  --ink-mpn: #334155;
+
+  /* Primary emerald accent (darkened slightly for WCAG AA >=4.5:1 on buttons/pills; prevs kept inline) */
+  --accent: #047857;                   /* prev: #059669 */
+  --accent-hover: #065f46;             /* prev: #047857 */
+  --on-accent: #ffffff;
+  --accent-dim: rgba(5, 150, 105, 0.12);
+  --accent-soft: rgba(5, 150, 105, 0.08);
+  --accent-border-soft: rgba(5, 150, 105, 0.28);
+  --accent-border: rgba(5, 150, 105, 0.35);
+  --accent-border-strong: rgba(5, 150, 105, 0.45);
+  --accent-border-active: rgba(5, 150, 105, 0.55);
+  --accent-ink: #065f46;               /* prev: #047857 */
+  --accent-ink-soft: #064e3b;          /* prev: #065f46 */
+
+  /* Brand badge */
+  --brand-grad: linear-gradient(135deg, #059669, #0284c7);
+  --brand-ink: #ffffff;
+
+  /* Info blue tokens */
+  --blue: #0284c7;
+  --blue-dim: rgba(2, 132, 199, 0.12);
+  --blue-tint: rgba(2, 132, 199, 0.1);
+  --blue-tint-btn: rgba(2, 132, 199, 0.12);
+  --blue-tint-strong: rgba(2, 132, 199, 0.18);
+  --blue-tint-btn-hover: rgba(2, 132, 199, 0.2);
+  --blue-border: rgba(2, 132, 199, 0.32);
+  --blue-border-strong: rgba(2, 132, 199, 0.45);
+  --blue-border-hover: rgba(2, 132, 199, 0.6);
+  --blue-border-bright: rgba(2, 132, 199, 0.7);
+  --blue-ink: #0369a1;
+  --blue-ink-chip: #075985;
+  --blue-ink-hover: #0c4a6e;
+
+  /* Amber warning / sale tokens (deepened for WCAG AA >=4.5:1 on pills/surface-2; prevs kept inline) */
+  --amber: #92400e;                    /* prev: #d97706 */
+  --amber-dim: rgba(217, 119, 6, 0.13);
+  --amber-soft: rgba(217, 119, 6, 0.08);
+  --amber-tint-hover: rgba(217, 119, 6, 0.22);
+  --amber-border-soft: rgba(217, 119, 6, 0.32);
+  --amber-border: rgba(217, 119, 6, 0.4);
+  --amber-border-strong: rgba(217, 119, 6, 0.45);
+  --amber-border-mid: rgba(217, 119, 6, 0.5);
+  --amber-border-bright: rgba(217, 119, 6, 0.55);
+  --amber-border-hover: rgba(180, 83, 9, 0.7);
+  --amber-ink: #92400e;                /* prev: #b45309 */
+  --amber-ink-soft: #78350f;           /* prev: #92400e */
+  --amber-ink-bright: #78350f;
+
+  /* Rose / danger / problematic tokens */
+  --red: #e11d48;
+  --red-dim: rgba(225, 29, 72, 0.11);
+  --red-row: rgba(225, 29, 72, 0.05);
+  --red-row-soft: rgba(225, 29, 72, 0.06);
+  --red-soft: rgba(225, 29, 72, 0.08);
+  --red-row-hover: rgba(225, 29, 72, 0.09);
+  --red-border-soft: rgba(225, 29, 72, 0.32);
+  --red-border: rgba(225, 29, 72, 0.4);
+  --red-border-strong: rgba(225, 29, 72, 0.45);
+  --red-border-bright: rgba(225, 29, 72, 0.55);
+  --red-border-hover: #be123c;
+  --red-ink: #be123c;
+  --red-ink-hover: #881337;
+
+  /* Special badge tokens */
+  --purple-bg: rgba(124, 58, 237, 0.1);
+  --purple-border: rgba(124, 58, 237, 0.3);
+  --purple-ink: #6d28d9;
+
+  --ull-bg: linear-gradient(135deg, rgba(220, 38, 38, 0.12), rgba(234, 88, 12, 0.12));
+  --ull-border: rgba(234, 88, 12, 0.45);
+  --ull-ink: #c2410c;
+
+  --sodimm-bg: rgba(13, 148, 136, 0.13);
+  --sodimm-border: rgba(13, 148, 136, 0.45);
+  --sodimm-ink: #115e59;
+
+  --neutral-badge-bg: rgba(100, 116, 139, 0.12);
+  --neutral-badge-border: rgba(100, 116, 139, 0.3);
+  --swatch-ring: rgba(15, 23, 42, 0.35);
+
+  --rgb-bg:
+    linear-gradient(135deg, rgba(244, 63, 94, 0.09), rgba(16, 185, 129, 0.09) 50%, rgba(56, 189, 248, 0.11)) padding-box,
+    linear-gradient(#edf2f7, #edf2f7) padding-box,
+    linear-gradient(115deg, #e11d48, #d97706, #059669, #0284c7, #7c3aed) border-box;
+  --rgb-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
+  --rgb-dot-shadow: 0 0 4px rgba(2, 132, 199, 0.35);
+  --rgb-r: #b91c1c;                    /* prev: #dc2626 */
+  --rgb-g: #157a3a;                    /* prev: #16a34a */
+  --rgb-b: #0369a1;                    /* prev: #0284c7 */
+}
+
+/* ============================================================================
+ * Slate / "Dawn" Theme Overrides (`[data-theme="slate"]`)
+ * Inspired by Firefox "Dark Blue Slate" (Slate v1.0.2):
+ *   frame=#2a3442, toolbar_field=#3C506F, toolbar=#516785, text=#e4e4dc, muted=#CCCCC5
+ * Deepened pill tints keep every badge and status label crisp (>4.5:1) over #3C506F/#516785.
+ * ============================================================================
+ */
+[data-theme="slate"] {
+  color-scheme: dark;
+
+  /* Core backgrounds & surfaces (Firefox Dark Blue Slate core palette) */
+  --bg: #2a3442;
+  --bg-glow: #384a63;
+  --surface: #3C506F;
+  --surface-2: #516785;
+  --surface-inset: #31425b;
+  --surface-inset-strong: rgba(42, 52, 66, 0.65);
+  --surface-panel-deep: #354762;
+
+  /* Borders & dividers */
+  --border: #617899;
+  --border-subtle: rgba(221, 223, 226, 0.16);
+  --border-hover: #DDDFE2;
+  --row-hover: rgba(221, 223, 226, 0.08);
+
+  /* Core typography (warm stone text from Firefox Slate manifest; --muted lifted for >=4.5:1 on --surface-2 #516785) */
+  --text: #e4e4dc;
+  --muted: #e2e6ec;                    /* prev: #CCCCC5 */
+  --ink-mpn: #e4e4dc;
+
+  /* Primary emerald accent */
+  --accent: #34d399;
+  --accent-hover: #6ee7b7;
+  --on-accent: #10241b;
+  --accent-dim: rgba(6, 95, 70, 0.42);
+  --accent-soft: rgba(6, 95, 70, 0.28);
+  --accent-border-soft: rgba(110, 231, 183, 0.35);
+  --accent-border: rgba(110, 231, 183, 0.45);
+  --accent-border-strong: rgba(110, 231, 183, 0.55);
+  --accent-border-active: rgba(110, 231, 183, 0.65);
+  --accent-ink: #a7f3d0;
+  --accent-ink-soft: #d1fae5;
+
+  /* Brand badge */
+  --brand-grad: linear-gradient(135deg, #516785, #38bdf8);
+  --brand-ink: #e4e4dc;
+
+  /* Info blue tokens */
+  --blue: #7dd3fc;
+  --blue-dim: rgba(12, 74, 110, 0.44);
+  --blue-tint: rgba(12, 74, 110, 0.4);
+  --blue-tint-btn: rgba(12, 74, 110, 0.46);
+  --blue-tint-strong: rgba(14, 116, 144, 0.55);
+  --blue-tint-btn-hover: rgba(14, 116, 144, 0.62);
+  --blue-border: rgba(125, 211, 252, 0.42);
+  --blue-border-strong: rgba(125, 211, 252, 0.55);
+  --blue-border-hover: rgba(186, 230, 253, 0.7);
+  --blue-border-bright: #bae6fd;
+  --blue-ink: #e0f2fe;
+  --blue-ink-chip: #f0f9ff;
+  --blue-ink-hover: #ffffff;
+
+  /* Amber warning / sale tokens */
+  --amber: #fef08a;                    /* prev: #fbbf24 */
+  --amber-dim: rgba(146, 64, 14, 0.42);
+  --amber-soft: rgba(146, 64, 14, 0.25);
+  --amber-tint-hover: rgba(180, 83, 9, 0.55);
+  --amber-border-soft: rgba(252, 211, 77, 0.4);
+  --amber-border: rgba(252, 211, 77, 0.48);
+  --amber-border-strong: rgba(252, 211, 77, 0.55);
+  --amber-border-mid: rgba(252, 211, 77, 0.62);
+  --amber-border-bright: rgba(253, 224, 71, 0.7);
+  --amber-border-hover: #fde68a;
+  --amber-ink: #fef08a;
+  --amber-ink-soft: #fef9c3;
+  --amber-ink-bright: #fef9c3;
+
+  /* Rose / danger / problematic tokens */
+  --red: #fb7185;
+  --red-dim: rgba(159, 18, 57, 0.42);
+  --red-row: rgba(159, 18, 57, 0.24);
+  --red-row-soft: rgba(159, 18, 57, 0.28);
+  --red-soft: rgba(159, 18, 57, 0.34);
+  --red-row-hover: rgba(159, 18, 57, 0.34);
+  --red-border-soft: rgba(253, 164, 175, 0.45);
+  --red-border: rgba(253, 164, 175, 0.52);
+  --red-border-strong: rgba(253, 164, 175, 0.58);
+  --red-border-bright: rgba(254, 205, 211, 0.65);
+  --red-border-hover: #fecdd3;
+  --red-ink: #ffe4e6;
+  --red-ink-hover: #ffffff;
+
+  /* Special badge tokens */
+  --purple-bg: rgba(91, 33, 182, 0.42);
+  --purple-border: rgba(196, 181, 253, 0.5);
+  --purple-ink: #ede9fe;
+
+  --ull-bg: linear-gradient(135deg, rgba(153, 27, 27, 0.46), rgba(154, 52, 18, 0.44));
+  --ull-border: rgba(253, 186, 116, 0.62);
+  --ull-ink: #ffedd5;
+
+  --sodimm-bg: rgba(17, 94, 89, 0.48);
+  --sodimm-border: rgba(94, 234, 212, 0.58);
+  --sodimm-ink: #ccfbf1;
+
+  --neutral-badge-bg: rgba(42, 52, 66, 0.52);
+  --neutral-badge-border: rgba(221, 223, 226, 0.35);
+  --swatch-ring: rgba(228, 228, 220, 0.5);
+
+  --rgb-bg:
+    linear-gradient(135deg, rgba(244, 63, 94, 0.16), rgba(16, 185, 129, 0.14) 50%, rgba(56, 189, 248, 0.18)) padding-box,
+    linear-gradient(#2a3442, #2a3442) padding-box,
+    linear-gradient(115deg, #fb7185, #fbbf24, #34d399, #38bdf8, #c084fc) border-box;
+  --rgb-shadow: 0 0 10px rgba(56, 189, 248, 0.18), inset 0 0 8px rgba(168, 85, 247, 0.15);
+  --rgb-dot-shadow: 0 0 6px rgba(56, 189, 248, 0.5);
+  --rgb-r: #fecdd3;                    /* prev: #fda4af */
+  --rgb-g: #86efac;
+  --rgb-b: #bae6fd;
+}

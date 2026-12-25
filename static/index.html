@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UK DDR5 Price Radar — 1×16–1×32GB &amp; 2×8–2×64GB (All Speeds 4800–9600+ MT/s)</title>
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("uk_ddr5_radar_theme_v1");
+        if (saved === "dawn") saved = "slate";
+        var theme = saved === "light" || saved === "dark" || saved === "slate"
+          ? saved
+          : (window.matchMedia && window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+        document.documentElement.setAttribute("data-theme", theme);
+      } catch (_) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/theme.css" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-block">
+        <div class="brand-badge">UK</div>
+        <div>
+          <h1>DDR5 RAM Kit Price Radar</h1>
+          <p class="subtitle">Separate live UK price lists &amp; short-term sales for Single Modules (1×16 / 1×24 / 1×32GB) &amp; Dual Kits (2×8–2×64GB) across all DDR5 speeds (4800–9600+ MT/s)</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="clock-pill" title="Live local time (time.is) and Unix epoch seconds (time.is/Unix_time)">
+          <a id="localClockLink" class="clock-link" href="https://time.is/" target="_blank" rel="noopener noreferrer" title="Open live time on time.is in a new window">
+            <span class="clock-label">Local</span>
+            <span id="localClock" class="clock-val">--:--:--</span>
+          </a>
+          <span class="clock-sep">•</span>
+          <a id="unixClockLink" class="clock-link" href="https://time.is/Unix_time" target="_blank" rel="noopener noreferrer" title="Open Unix time on time.is/Unix_time in a new window">
+            <span class="clock-label">Unix</span>
+            <span id="unixClock" class="clock-val clock-unix">----------</span>
+          </a>
+        </div>
+        <span id="scanMeta" class="scan-meta">Connecting to UK sources...</span>
+        <div id="themeSwitch" class="theme-switch" role="radiogroup" aria-label="Select colour theme" data-active-index="0">
+          <span class="theme-switch-thumb" aria-hidden="true"></span>
+          <button type="button" class="theme-opt active" data-theme-choice="dark" role="radio" aria-checked="true" title="Dark theme">🌙 Dark</button>
+          <button type="button" class="theme-opt" data-theme-choice="slate" role="radio" aria-checked="false" title="Dawn — Firefox Dark Blue Slate theme">🌅 Dawn</button>
+          <button type="button" class="theme-opt" data-theme-choice="light" role="radio" aria-checked="false" title="Light theme">☀️ Light</button>
+        </div>
+        <a id="exportCsvBtn" href="/api/export.csv?kit=2x16GB" class="btn btn-secondary" title="Download active kit price list as CSV">
+          Export CSV
+        </a>
+        <a id="exportMdBtn" href="/api/export.md?kit=2x16GB" class="btn btn-secondary" title="Download current filtered price list as GitHub-Flavored Markdown (.md)">
+          Export GFM (.md)
+        </a>
+        <button id="rescanBtn" class="btn btn-primary" type="button">
+          <span class="btn-dot" id="scanDot"></span>
+          <span id="rescanLabel">Live Rescan UK</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Separate Price List Selector Tabs -->
+    <nav class="kit-tabs" aria-label="Select DDR5 single module or kit configuration price list">
+      <button class="kit-tab kit-tab-single" data-kit="1x16GB" type="button">
+        <span class="kit-tab-title">1×16GB <span class="kit-tab-tag">Single</span></span>
+        <span class="kit-tab-count" id="kitCount-1x16GB">0</span>
+      </button>
+      <button class="kit-tab kit-tab-single" data-kit="1x24GB" type="button">
+        <span class="kit-tab-title">1×24GB <span class="kit-tab-tag">Single</span></span>
+        <span class="kit-tab-count" id="kitCount-1x24GB">0</span>
+      </button>
+      <button class="kit-tab kit-tab-single" data-kit="1x32GB" type="button">
+        <span class="kit-tab-title">1×32GB <span class="kit-tab-tag">Single</span></span>
+        <span class="kit-tab-count" id="kitCount-1x32GB">0</span>
+      </button>
+      <button class="kit-tab" data-kit="2x8GB" type="button">
+        <span class="kit-tab-title">2×8GB (16GB)</span>
+        <span class="kit-tab-count" id="kitCount-2x8GB">0</span>
+      </button>
+      <button class="kit-tab active" data-kit="2x16GB" type="button">
+        <span class="kit-tab-title">2×16GB (32GB)</span>
+        <span class="kit-tab-count" id="kitCount-2x16GB">0</span>
+      </button>
+      <button class="kit-tab" data-kit="2x24GB" type="button">
+        <span class="kit-tab-title">2×24GB (48GB)</span>
+        <span class="kit-tab-count" id="kitCount-2x24GB">0</span>
+      </button>
+      <button class="kit-tab" data-kit="2x32GB" type="button">
+        <span class="kit-tab-title">2×32GB (64GB)</span>
+        <span class="kit-tab-count" id="kitCount-2x32GB">0</span>
+      </button>
+      <button class="kit-tab" data-kit="2x64GB" type="button">
+        <span class="kit-tab-title">2×64GB (128GB)</span>
+        <span class="kit-tab-count" id="kitCount-2x64GB">0</span>
+      </button>
+    </nav>
+
+    <!-- Live SSE Progress Drawer -->
+    <section id="scanProgressPanel" class="scan-progress hidden" aria-live="polite">
+      <div class="progress-header">
+        <span id="progressTitle">Scanning live UK hardware retailers &amp; deal feeds...</span>
+        <span id="progressCounter">0 / 9</span>
+      </div>
+      <div class="progress-bar-track">
+        <div id="progressBarFill" class="progress-bar-fill" style="width: 0%"></div>
+      </div>
+      <div id="sourcePills" class="source-pills"></div>
+    </section>
+
+    <!-- KPI Summary Cards -->
+    <section class="kpi-grid kpi-grid-5" aria-label="Lowest UK prices summary">
+      <article class="kpi-card kpi-highlight">
+        <div class="kpi-label" id="kpiLowestLabel">Lowest UK Price (2×16GB)</div>
+        <div class="kpi-value" id="kpiLowestPrice">—</div>
+        <div class="kpi-sub" id="kpiLowestSub">Waiting for scan...</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Cheapest JEDEC (4800–5600 MT/s)</div>
+        <div class="kpi-value" id="kpiLowestJedec">—</div>
+        <div class="kpi-sub" id="kpiLowestJedecSub">—</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Cheapest 6000 – 6400 MT/s</div>
+        <div class="kpi-value" id="kpiLowestMainstream">—</div>
+        <div class="kpi-sub" id="kpiLowestMainstreamSub">—</div>
+      </article>
+      <article class="kpi-card">
+        <div class="kpi-label">Cheapest High-Speed (6600+ MT/s)</div>
+        <div class="kpi-value" id="kpiLowestExtreme">—</div>
+        <div class="kpi-sub" id="kpiLowestExtremeSub">—</div>
+      </article>
+      <article class="kpi-card kpi-sale">
+        <div class="kpi-label">Active Short-Term Sales</div>
+        <div class="kpi-value" id="kpiSalesCount">—</div>
+        <div class="kpi-sub" id="kpiSalesSub">—</div>
+      </article>
+    </section>
+
+    <!-- Short-Term Sales Spotlight -->
+    <section id="salesSpotlight" class="sales-spotlight hidden">
+      <div class="section-header">
+        <div>
+          <h2>Short-Term Sales &amp; Flash Markdowns</h2>
+          <p class="section-desc">Live UK markdowns, Today Only offers &amp; store clearance promos</p>
+        </div>
+        <button id="toggleSalesOnlyBtn" class="btn btn-chip" type="button">Filter table to sales only</button>
+      </div>
+      <div id="salesCarousel" class="sales-grid"></div>
+    </section>
+
+    <!-- Filters & Controls -->
+    <section class="controls-panel" aria-label="Filters and sorting">
+      <div class="controls-row">
+        <div class="search-box">
+          <input id="searchInput" type="search" placeholder="Search brand, model, MPN, timings (e.g. Klevv, CL30, F5-6000)..." autocomplete="off" />
+        </div>
+
+        <select id="clFilter" aria-label="Filter by CAS latency">
+          <option value="all">All Timings (CL)</option>
+          <option value="tight">Tight (CL28 – CL30)</option>
+          <option value="28">CL28</option>
+          <option value="30">CL30</option>
+          <option value="32">CL32</option>
+          <option value="36">CL36</option>
+          <option value="38-40">CL38 – CL40</option>
+          <option value="42-44">CL42 – CL44</option>
+          <option value="46+">CL46+</option>
+        </select>
+
+        <select id="retailerFilter" aria-label="Filter by UK retailer">
+          <option value="all">All UK Sources</option>
+        </select>
+
+        <select id="profileFilter" aria-label="Filter by OC profile">
+          <option value="all">Any Profile</option>
+          <option value="expo">AMD EXPO</option>
+          <option value="expo_ull">AMD EXPO 1.2 / ULL</option>
+          <option value="xmp">Intel XMP 3.0</option>
+        </select>
+
+        <select id="colorFilter" aria-label="Filter by kit colour">
+          <option value="all">All Colours</option>
+        </select>
+
+        <select id="conditionFilter" aria-label="Filter by condition">
+          <option value="all">New &amp; Used</option>
+          <option value="new">New Only</option>
+          <option value="used">Used / Open Box / Refurb</option>
+        </select>
+
+        <select id="sortSelect" aria-label="Sort listings">
+          <option value="price_asc">Sort: Lowest Price (£)</option>
+          <option value="latency_asc">Sort: Fastest Latency (ns)</option>
+          <option value="cas_asc">Sort: Tightest CL Timing</option>
+          <option value="discount_desc">Sort: Biggest Saving (%)</option>
+        </select>
+
+        <div class="limit-field" title="Optional maximum kit price in GBP (£)">
+          <span class="limit-prefix">Max £</span>
+          <input id="maxPriceInput" type="number" min="1" step="10" placeholder="No cap" aria-label="Maximum kit price in GBP" />
+        </div>
+
+        <div class="limit-field" title="Optional CPU cooler clearance limit in mm (hides kits known to exceed this height; keeps unmeasured kits with a warning badge)">
+          <span class="limit-prefix">Max mm</span>
+          <input id="maxHeightInput" type="number" min="25" max="75" step="0.5" list="maxHeightPresets" placeholder="Any" aria-label="Maximum DIMM module height in mm" />
+          <datalist id="maxHeightPresets">
+            <option value="33"></option>
+            <option value="35"></option>
+            <option value="41"></option>
+            <option value="44"></option>
+            <option value="45"></option>
+          </datalist>
+        </div>
+
+        <div class="limit-field" title="Optional limit on total number of kits displayed">
+          <span class="limit-prefix">Limit</span>
+          <input id="maxItemsInput" type="number" min="1" step="1" list="maxItemsPresets" placeholder="All kits" aria-label="Maximum number of kits listed" />
+          <datalist id="maxItemsPresets">
+            <option value="10"></option>
+            <option value="20"></option>
+            <option value="25"></option>
+            <option value="50"></option>
+            <option value="100"></option>
+          </datalist>
+        </div>
+      </div>
+
+      <div class="speed-filter-row" role="group" aria-label="Select DDR5 speeds in MT/s">
+        <div class="speed-filter-header">
+          <div class="speed-filter-meta">
+            <span class="speed-filter-title">DDR5 Speeds (MT/s)</span>
+            <span id="speedSummary" class="speed-filter-summary">All available speeds (4800–9600+ MT/s)</span>
+          </div>
+          <div class="speed-presets">
+            <button class="speed-preset-btn active" data-speed-preset="all" type="button">All Speeds</button>
+            <button class="speed-preset-btn" data-speed-preset="jedec" type="button">JEDEC (4800–6400)</button>
+            <button class="speed-preset-btn" data-speed-preset="mainstream" type="button">5600–6400</button>
+            <button class="speed-preset-btn" data-speed-preset="extreme" type="button">6600+ OC</button>
+          </div>
+        </div>
+        <div id="speedChips" class="speed-chips"></div>
+      </div>
+
+      <div class="toggles-row">
+        <label class="toggle-pill toggle-pill-in" title="Show kits currently in stock for immediate dispatch">
+          <input type="checkbox" id="showInStock" checked />
+          <span>In Stock <span class="toggle-count" id="stockCountIn">0</span></span>
+        </label>
+        <label class="toggle-pill toggle-pill-pre" title="Show Pre-Order &amp; Ordered Upon Request kits (accepting orders ahead of restock)">
+          <input type="checkbox" id="showPreorder" />
+          <span>Pre-Order <span class="toggle-count" id="stockCountPre">0</span></span>
+        </label>
+        <label class="toggle-pill toggle-pill-out" title="Show Out of Stock kits">
+          <input type="checkbox" id="showOutOfStock" />
+          <span>Out of Stock <span class="toggle-count" id="stockCountOut">0</span></span>
+        </label>
+        <label class="toggle-pill">
+          <input type="checkbox" id="salesOnly" />
+          <span>Short-Term Sales Only</span>
+        </label>
+        <label class="toggle-pill">
+          <input type="checkbox" id="rgbOnly" />
+          <span>RGB Only</span>
+        </label>
+        <label class="toggle-pill">
+          <input type="checkbox" id="nonRgbOnly" />
+          <span>Non-RGB Only</span>
+        </label>
+        <label class="toggle-pill">
+          <input type="checkbox" id="includeSodimm" />
+          <span>Include Laptop SODIMM</span>
+        </label>
+        <label class="toggle-pill">
+          <input type="checkbox" id="hideProblematic" />
+          <span>Hide Potentially Problematic</span>
+        </label>
+
+        <div class="view-tabs" role="tablist">
+          <button id="tabAllListings" class="view-tab active" type="button" role="tab" aria-selected="true">All Listings (<span id="filteredCount">0</span>)</button>
+          <button id="tabCompareMpn" class="view-tab" type="button" role="tab" aria-selected="false">Compare by Kit / MPN</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Results Table -->
+    <main id="listingsView" class="table-card">
+      <div id="baselineBanner" class="baseline-banner hidden"></div>
+      <div class="table-scroll">
+        <table class="listings-table">
+          <thead>
+            <tr>
+              <th class="col-rank">#</th>
+              <th class="col-kit" id="tableKitHeader">DDR5 2×16GB Kit</th>
+              <th class="col-specs">Speed &amp; Timings</th>
+              <th class="col-retailer">UK Retailer &amp; Stock</th>
+              <th class="col-sale">Sale / Offer</th>
+              <th class="col-price">UK Price (inc. VAT)</th>
+              <th class="col-action"></th>
+            </tr>
+          </thead>
+          <tbody id="listingsBody">
+            <tr>
+              <td colspan="7" class="empty-state">Scanning UK retailers for live DDR5 2×16GB prices...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </main>
+
+    <!-- Compare by MPN View -->
+    <section id="compareView" class="compare-grid hidden"></section>
+
+    <!-- Ambiguous Description Section (collapsed by default via pull-down toggle) -->
+    <section id="ambiguousSection" class="ambiguous-panel is-collapsed" aria-label="Ambiguous Description listings">
+      <div class="section-header">
+        <div>
+          <h2>Ambiguous Descriptions <span id="ambiguousCountBadge" class="ambiguous-count-pill">0</span></h2>
+          <p class="section-desc">
+            Detected UK DDR5 listings with conflicting capacities, missing module layouts, or speed/MPN mismatches — review needed info, enter resolution notes (saved to <code>data/ambiguous_resolutions.json</code>), or apply a likely resolution
+          </p>
+        </div>
+        <button id="toggleAmbiguousBtn" class="btn btn-chip btn-collapse-toggle" type="button" aria-expanded="false" aria-controls="ambiguousBody" title="Pull down to show or pull up to hide Ambiguous Descriptions">
+          Show <span aria-hidden="true">▾</span>
+        </button>
+      </div>
+      <div id="ambiguousBody" class="ambiguous-body hidden">
+        <div class="ambiguous-filters">
+          <select id="ambiguousStatusFilter" aria-label="Filter ambiguous descriptions by resolution status">
+            <option value="pending">Open Issues</option>
+            <option value="done">Resolved &amp; Excluded</option>
+            <option value="all">All Entries</option>
+          </select>
+          <select id="ambiguousVendorFilter" aria-label="Filter ambiguous descriptions by vendor">
+            <option value="all">All Vendors</option>
+          </select>
+        </div>
+        <div id="ambiguousGrid" class="ambiguous-grid">
+          <div class="empty-state">No ambiguous DDR5 descriptions detected yet.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Source Coverage Footer -->
+    <section class="sources-panel">
+      <div class="section-header">
+        <h3>UK Listing Sources &amp; Live Coverage</h3>
+        <span id="sourcesSummary" class="section-desc"></span>
+      </div>
+      <div id="sourcesGrid" class="sources-grid"></div>
+
+      <div class="manual-sources">
+        <div class="manual-sources-label">
+          Stores protected against automated scraping (Cloudflare / bot verification) — open pre-filtered UK searches directly:
+        </div>
+        <div class="manual-links">
+          <a class="manual-pill manual-pill-cex" href="https://uk.webuy.com/search?stext=ddr5+16gb" target="_blank" rel="noopener noreferrer">CeX UK — DDR5 16GB ↗</a>
+          <a class="manual-pill manual-pill-cex" href="https://uk.webuy.com/search?stext=ddr5+32gb" target="_blank" rel="noopener noreferrer">CeX UK — DDR5 32GB ↗</a>
+          <a class="manual-pill manual-pill-cex" href="https://uk.webuy.com/search?stext=ddr5+48gb" target="_blank" rel="noopener noreferrer">CeX UK — DDR5 48GB ↗</a>
+          <a class="manual-pill manual-pill-cex" href="https://uk.webuy.com/search?stext=ddr5+64gb" target="_blank" rel="noopener noreferrer">CeX UK — DDR5 64GB ↗</a>
+          <a id="pcppManualLink" class="manual-pill" href="https://uk.pcpartpicker.com/products/memory/#Z=16384001,24576001,32768001,16384002,32768002,49152002,65536002,131072002&S=4800,9600&X=100,2399999&sort=price" target="_blank" rel="noopener noreferrer">PCPartPicker UK (1×16–1×32 / 2×8–2×64) ↗</a>
+          <a class="manual-pill" href="https://www.cclonline.com/search/?q=ddr5" target="_blank" rel="noopener noreferrer">CCL Online ↗</a>
+          <a class="manual-pill" href="https://pricespy.co.uk/search?search=ddr5" target="_blank" rel="noopener noreferrer">PriceSpy UK ↗</a>
+          <a id="ebayManualLink" class="manual-pill" href="https://www.ebay.co.uk/sch/i.html?_nkw=ddr5+(1x16gb,1x24gb,1x32gb,2x8gb,2x16gb,2x24gb,2x32gb,2x64gb)&_sop=15&LH_PrefLoc=1&LH_ItemCondition=1000|1500|2000|2500|3000" target="_blank" rel="noopener noreferrer">eBay UK (New &amp; Used, excl. Spares) ↗</a>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
