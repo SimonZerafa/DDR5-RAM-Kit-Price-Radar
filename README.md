@@ -2,6 +2,8 @@
 
 A live UK price-comparison and short-term sales web application with separate price lists for **Single Modules (`1×16GB`, `1×24GB`, `1×32GB`)** and **Dual-Channel Kits (`2×8GB`, `2×16GB`, `2×24GB`, `2×32GB`, `2×64GB`)** across all DDR5 speeds from JEDEC minimums (**4800 / 5200 MT/s**) up to extreme OC / CUDIMM kits (**6400–9600+ MT/s**), featuring multi-speed selection, CAS timing, true first-word latency (ns), cooler-clearance module heights, kit colour decoding, manufacturer spec links, and automatic **Potentially Problematic** flagging for listings priced 5% or more below the lowest purchasable direct UK supplier price.
 
+![DDR5 RAM Kit Price Radar UI](docs/screenshot.png)
+
 ## Features
 - **Live Concurrent UK Web Scraper (`scraper/sources.py`)**: Queries **12 UK retailers & Storefront/Shop-MCP APIs** simultaneously:
   - **Direct UK Storefronts & Storefront APIs**: Scan UK (including `/todayonly` daily flash deals; desktop-RAM filtered), Overclockers UK (all DDR5 categories, JEDEC & high-speed OC searches, and markdowns), Box.co.uk, AWD-IT, Novatech, Corsair UK Official Store (DDR5 category + single-page capacity facets, plus GBP pricing surfaced via MPN lookups), MemoryC UK, PC Parts UK, and **Back to the Office** (Shopify Storefront GraphQL API on `collection(handle: "ddr5-ram")` with Icepim attribute parsing and server/RDIMM/ECC filtering).
