@@ -29,6 +29,8 @@ import math
 import mimetypes
 import os
 import queue
+import signal
+import sys
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -78,6 +80,7 @@ CACHE_TTL_SECONDS = 300
 SCAN_COOLDOWN_SECONDS = 45
 
 _cache_lock = threading.Lock()
+_snapshot_file_lock = threading.Lock()
 _cache: Dict[bool, tuple[float, Dict[str, Any]]] = {}
 
 
@@ -125,20 +128,21 @@ def _load_disk_snapshots() -> None:
 def _save_disk_snapshot(allow_sodimm: bool, ts: float, data: Dict[str, Any]) -> None:
     """Atomically persist scan payload for desktop or SODIMM-enabled mode to disk."""
     try:
-        SNAPSHOT_PATH.parent.mkdir(parents=True, exist_ok=True)
-        existing: Dict[str, Any] = {}
-        if SNAPSHOT_PATH.exists():
-            try:
-                loaded = json.loads(SNAPSHOT_PATH.read_text(encoding="utf-8"))
-                if isinstance(loaded, dict):
-                    existing = loaded
-            except Exception:
-                existing = {}
-        key = "sodimm_1" if allow_sodimm else "sodimm_0"
-        existing[key] = {"ts": ts, "data": data}
-        tmp = SNAPSHOT_PATH.with_suffix(".tmp")
-        tmp.write_text(json.dumps(existing, ensure_ascii=False), encoding="utf-8")
-        tmp.replace(SNAPSHOT_PATH)
+        with _snapshot_file_lock:
+            SNAPSHOT_PATH.parent.mkdir(parents=True, exist_ok=True)
+            existing: Dict[str, Any] = {}
+            if SNAPSHOT_PATH.exists():
+                try:
+                    loaded = json.loads(SNAPSHOT_PATH.read_text(encoding="utf-8"))
+                    if isinstance(loaded, dict):
+                        existing = loaded
+                except Exception:
+                    existing = {}
+            key = "sodimm_1" if allow_sodimm else "sodimm_0"
+            existing[key] = {"ts": ts, "data": data}
+            tmp = SNAPSHOT_PATH.with_suffix(".tmp")
+            tmp.write_text(json.dumps(existing, ensure_ascii=False), encoding="utf-8")
+            tmp.replace(SNAPSHOT_PATH)
     except Exception:
         pass
 
@@ -847,6 +851,19 @@ def main() -> None:
 
     _load_disk_snapshots()
     server = ThreadingHTTPServer((args.host, args.port), AppHandler)
+    stop_started = threading.Event()
+
+    def _graceful_shutdown(_signum: int, _frame: Any) -> None:
+        """Initiate non-blocking server.shutdown() so active requests finish before exit."""
+        if not stop_started.is_set():
+            stop_started.set()
+            print("Shutdown signal received; draining active requests...", flush=True)
+            threading.Thread(target=server.shutdown, daemon=True).start()
+
+    if threading.current_thread() is threading.main_thread():
+        signal.signal(signal.SIGTERM, _graceful_shutdown)
+        signal.signal(signal.SIGINT, _graceful_shutdown)
+
     print(f"UK DDR5 RAM Kit Price Radar running at http://{args.host}:{args.port}", flush=True)
     try:
         server.serve_forever()
@@ -854,6 +871,9 @@ def main() -> None:
         pass
     finally:
         server.server_close()
+        print("Server stopped cleanly", flush=True)
+        sys.stdout.flush()
+        sys.stderr.flush()
 
 
 if __name__ == "__main__":

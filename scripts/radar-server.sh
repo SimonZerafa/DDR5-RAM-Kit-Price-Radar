@@ -122,13 +122,14 @@ cmd_stop() {
   local pid=""
   if pid="$(read_pid_file)"; then
     kill "${pid}" 2>/dev/null || true
-    for _ in $(seq 1 20); do
+    # Allow up to 30s for in-flight live scans or POST saves to finish before SIGKILL
+    for _ in $(seq 1 120); do
       if ! kill -0 "${pid}" 2>/dev/null; then
         rm -f "${PID_FILE}"
         echo "Stopped (PID ${pid})"
         return 0
       fi
-      sleep 0.15
+      sleep 0.25
     done
     kill -9 "${pid}" 2>/dev/null || true
     rm -f "${PID_FILE}"

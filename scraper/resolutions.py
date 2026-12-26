@@ -1150,6 +1150,8 @@ def write_ambiguous_reports(
         companion_note="- **Other Retailers Report:** [`docs/AMBIGUOUS_DESCRIPTIONS_REPORT.md`](AMBIGUOUS_DESCRIPTIONS_REPORT.md)",
     )
     out_dir.mkdir(parents=True, exist_ok=True)
-    other_path.write_text(other_md, encoding="utf-8")
-    ocuk_path.write_text(ocuk_md, encoding="utf-8")
+    for target, content in ((other_path, other_md), (ocuk_path, ocuk_md)):
+        tmp = target.with_suffix(".tmp")
+        tmp.write_text(content, encoding="utf-8")
+        tmp.replace(target)
     return (other_path, ocuk_path)

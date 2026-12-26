@@ -3079,6 +3079,51 @@ class ParserTests(unittest.TestCase):
             with self.assertRaises(_req.HTTPError):
                 scrape_backtotheoffice()
 
+    def test_concurrent_snapshot_writes_and_atomic_reports(self):
+        """Verify concurrent _save_disk_snapshot calls preserve both keys and leave no leftover .tmp files."""
+        import json as _json
+        import tempfile
+        import threading
+        import server
+        from scraper.resolutions import write_ambiguous_reports
+
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            snap_path = td_path / "listings_snapshot.json"
+            res_db = td_path / "resolutions.json"
+            docs_dir = td_path / "docs"
+            with patch.object(server, "SNAPSHOT_PATH", snap_path):
+                errors = []
+
+                def worker(allow_sodimm: bool, ts: float):
+                    try:
+                        server._save_disk_snapshot(allow_sodimm, ts, {"listings": [], "ambiguous_listings": [], "tag": ts})
+                    except Exception as exc:
+                        errors.append(exc)
+
+                t0 = threading.Thread(target=worker, args=(False, 100.0))
+                t1 = threading.Thread(target=worker, args=(True, 200.0))
+                t0.start()
+                t1.start()
+                t0.join()
+                t1.join()
+
+                self.assertEqual(errors, [])
+                saved = _json.loads(snap_path.read_text(encoding="utf-8"))
+                self.assertIn("sodimm_0", saved)
+                self.assertIn("sodimm_1", saved)
+                self.assertFalse(snap_path.with_suffix(".tmp").exists())
+
+            other_p, ocuk_p = write_ambiguous_reports(
+                snapshot_path=snap_path,
+                resolutions_db_path=res_db,
+                docs_dir=docs_dir,
+            )
+            self.assertTrue(other_p.exists())
+            self.assertTrue(ocuk_p.exists())
+            self.assertFalse(other_p.with_suffix(".tmp").exists())
+            self.assertFalse(ocuk_p.with_suffix(".tmp").exists())
+
 
 if __name__ == "__main__":
     unittest.main()
