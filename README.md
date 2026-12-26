@@ -33,6 +33,13 @@ source .venv/bin/activate
 pip install -r requirements.txt
 python3 server.py --port 8765
 ```
+Or manage it as a background service using the helper script:
+```bash
+./scripts/radar-server.sh start      # start in background on port 8765
+./scripts/radar-server.sh status     # check PID and HTTP health
+./scripts/radar-server.sh logs       # view recent server.log lines
+./scripts/radar-server.sh stop       # stop background server
+```
 Optional eBay UK Browse API support (New & Used, excluding spares/repairs):
 ```bash
 EBAY_CLIENT_ID=your_id EBAY_CLIENT_SECRET=your_secret python3 server.py --port 8765
