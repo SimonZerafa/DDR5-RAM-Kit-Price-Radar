@@ -407,9 +407,11 @@
       .filter((x) => x.is_short_term_sale)
       .slice()
       .sort((a, b) => {
-        const aFlash = a.source_id === "hotukdeals" || (a.sale_badge || "").toLowerCase().includes("today") || (a.sale_badge || "").toLowerCase().includes("limited") ? 1 : 0;
-        const bFlash = b.source_id === "hotukdeals" || (b.sale_badge || "").toLowerCase().includes("today") || (b.sale_badge || "").toLowerCase().includes("limited") ? 1 : 0;
-        return bFlash - aFlash || a.price_gbp - b.price_gbp;
+        const priceDiff = (a.price_gbp ?? Number.POSITIVE_INFINITY) - (b.price_gbp ?? Number.POSITIVE_INFINITY);
+        if (priceDiff !== 0) return priceDiff;
+        const pctDiff = (b.discount_pct ?? 0) - (a.discount_pct ?? 0);
+        if (pctDiff !== 0) return pctDiff;
+        return (a.cas_latency ?? 99) - (b.cas_latency ?? 99);
       })
       .slice(0, 8);
 
