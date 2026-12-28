@@ -2,7 +2,11 @@
 
 All notable changes to **DDR5 RAM Kit Price Radar** are documented in this file alongside detailed Git commit messages.
 
-## [2026-12-28] — Documentation & Changelog Catch-Up
+## [2026-12-28] — Accessibility, Modern Web Guidance & Documentation
+- **Accessibility & Modern Web Updates**:
+  - Added `<meta name="color-scheme">` synchronized with `data-theme` (`dark`/`slate`/`light`) in `static/index.html` and `static/app.js`.
+  - Added keyboard skip link (`Skip to price list`), visually-hidden `#searchInput` label, `<caption id="listingsCaption">` and `scope="col"` table headers, complete ARIA `tablist`/`tabpanel` keyboard navigation (`ArrowLeft`/`ArrowRight`), global `:focus-visible` outlines, `24px` (`36px` coarse-pointer) minimum target sizes, and `@media (prefers-reduced-motion: reduce)` in `static/styles.css`.
+  - Replaced `.slice().sort()` with ES2023 `.toSorted()` and `.innerHTML = ""` with `.replaceChildren()` in `static/app.js`.
 - Added `CHANGELOG.md` and synced `README.md` + `docs/BILL_OF_MATERIALS.md` with multi-kit selection, `£/GB` sorting, price-ordered Sales Spotlight, graceful `SIGTERM` shutdown, and the current `45`-test suite.
 
 ## [2026-12-26]

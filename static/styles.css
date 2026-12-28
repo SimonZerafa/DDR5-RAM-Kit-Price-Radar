@@ -48,6 +48,45 @@ body {
 }
 
 /* Fluid container scales dynamically across any viewport width with clamped gutters. */
+/* Screen-reader-only utility and keyboard skip link */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.skip-link:focus-visible {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  z-index: 1000;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 700;
+  font-size: 13px;
+  text-decoration: none;
+}
+
+:where(a:any-link, button, input, select, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+
 .app-shell {
   width: 100%;
   max-width: 100%;
@@ -415,6 +454,7 @@ h1 {
 }
 
 .kit-preset-btn {
+  min-block-size: 24px;
   padding: 4px 10px;
   border-radius: 999px;
   background: var(--surface-2);
@@ -424,6 +464,14 @@ h1 {
   font-weight: 600;
   cursor: pointer;
   transition: all 0.14s ease;
+}
+
+@media (pointer: coarse) {
+  .kit-preset-btn,
+  .speed-preset-btn,
+  .speed-chip {
+    min-block-size: 36px;
+  }
 }
 
 .kit-preset-btn:hover {

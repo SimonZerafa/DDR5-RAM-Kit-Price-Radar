@@ -472,7 +472,7 @@
     const sales = getKitListings().filter((x) => x.is_short_term_sale);
     els.kpiSalesCount.textContent = String(sales.length);
     if (sales.length > 0) {
-      const topPct = sales.slice().sort((a, b) => (b.discount_pct ?? 0) - (a.discount_pct ?? 0))[0];
+      const topPct = sales.toSorted((a, b) => (b.discount_pct ?? 0) - (a.discount_pct ?? 0))[0];
       els.kpiSalesSub.textContent = topPct.discount_pct
         ? `Up to ${topPct.discount_pct.toFixed(0)}% off (-${fmtGbp(topPct.discount_gbp)}) at ${topPct.retailer}`
         : `Active deals & markdowns across UK stores`;
@@ -484,8 +484,7 @@
   function renderSalesSpotlight() {
     const sales = getKitListings()
       .filter((x) => x.is_short_term_sale)
-      .slice()
-      .sort((a, b) => {
+      .toSorted((a, b) => {
         const priceDiff = (a.price_gbp ?? Number.POSITIVE_INFINITY) - (b.price_gbp ?? Number.POSITIVE_INFINITY);
         if (priceDiff !== 0) return priceDiff;
         const pctDiff = (b.discount_pct ?? 0) - (a.discount_pct ?? 0);
@@ -693,6 +692,10 @@
 
   function renderTable(filtered, totalMatched) {
     renderBaselineBanner();
+    const captionEl = document.getElementById("listingsCaption");
+    if (captionEl) {
+      captionEl.textContent = `DDR5 Kits (${formatSelectedKitsLabel()}) — ${filtered.length} shown`;
+    }
     els.filteredCount.textContent =
       totalMatched > filtered.length ? `${filtered.length} of ${totalMatched}` : String(filtered.length);
     if (!filtered.length) {
@@ -1360,8 +1363,13 @@
       if (state.view === "compare") {
         els.tabCompareMpn.classList.add("active");
         els.tabAllListings.classList.remove("active");
+        els.tabCompareMpn.setAttribute("aria-selected", "true");
+        els.tabAllListings.setAttribute("aria-selected", "false");
         els.compareView.classList.remove("hidden");
         els.listingsView.classList.add("hidden");
+      } else {
+        els.tabAllListings.setAttribute("aria-selected", "true");
+        els.tabCompareMpn.setAttribute("aria-selected", "false");
       }
       els.toggleSalesOnlyBtn.textContent = els.salesOnly.checked ? "Show all listings" : "Filter table to sales only";
     } catch (_) {}
@@ -1735,8 +1743,8 @@
     const sodimm = els.includeSodimm.checked ? "1" : "0";
     els.scanProgressPanel.classList.remove("hidden");
     els.progressBarFill.style.width = "4%";
-    els.progressCounter.textContent = "0 / 9";
-    els.sourcePills.innerHTML = "";
+    els.progressCounter.textContent = "0 / 12";
+    els.sourcePills.replaceChildren();
 
     const es = new EventSource(`/api/scan-stream?allow_sodimm=${sodimm}`);
     state.activeEventSource = es;
@@ -1928,22 +1936,30 @@
     renderAll();
   });
 
-  els.tabAllListings.addEventListener("click", () => {
-    state.view = "table";
-    els.tabAllListings.classList.add("active");
-    els.tabCompareMpn.classList.remove("active");
-    els.listingsView.classList.remove("hidden");
-    els.compareView.classList.add("hidden");
+  function setViewMode(mode, focusTab = false) {
+    state.view = mode === "compare" ? "compare" : "table";
+    const isCompare = state.view === "compare";
+    els.tabCompareMpn.classList.toggle("active", isCompare);
+    els.tabAllListings.classList.toggle("active", !isCompare);
+    els.tabCompareMpn.setAttribute("aria-selected", isCompare ? "true" : "false");
+    els.tabAllListings.setAttribute("aria-selected", !isCompare ? "true" : "false");
+    els.compareView.classList.toggle("hidden", !isCompare);
+    els.listingsView.classList.toggle("hidden", isCompare);
+    if (focusTab) {
+      (isCompare ? els.tabCompareMpn : els.tabAllListings).focus();
+    }
     saveUiState();
-  });
+  }
 
-  els.tabCompareMpn.addEventListener("click", () => {
-    state.view = "compare";
-    els.tabCompareMpn.classList.add("active");
-    els.tabAllListings.classList.remove("active");
-    els.compareView.classList.remove("hidden");
-    els.listingsView.classList.add("hidden");
-    saveUiState();
+  els.tabAllListings.addEventListener("click", () => setViewMode("table"));
+  els.tabCompareMpn.addEventListener("click", () => setViewMode("compare"));
+  [els.tabAllListings, els.tabCompareMpn].forEach((tabEl) => {
+    tabEl.addEventListener("keydown", (ev) => {
+      if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") {
+        ev.preventDefault();
+        setViewMode(tabEl === els.tabAllListings ? "compare" : "table", true);
+      }
+    });
   });
 
   /** Open external time reference URLs in a centered, suitably sized browser window. */
@@ -2030,6 +2046,10 @@
   function applyTheme(theme, persist = false) {
     const mode = normalizeThemeChoice(theme) || "dark";
     document.documentElement.setAttribute("data-theme", mode);
+    const schemeMeta = document.querySelector('meta[name="color-scheme"]');
+    if (schemeMeta) {
+      schemeMeta.setAttribute("content", mode === "light" ? "light" : "dark");
+    }
     if (persist) {
       try {
         localStorage.setItem(THEME_STORAGE_KEY, mode);
