@@ -234,6 +234,18 @@ def get_cached_or_scan(
     return _attach_cooldown_meta(data, ts, ts, cached=False)
 
 
+def _parse_kits_param(qs: dict) -> Optional[set[str]]:
+    """Parse comma-separated ``kit``/``kits`` query parameters into a set of supported kit configs."""
+    raw_vals = qs.get("kits", []) + qs.get("kit", [])
+    tokens: list[str] = []
+    for raw in raw_vals:
+        tokens.extend(part.strip() for part in raw.split(",") if part.strip())
+    if not tokens or any(tok.lower() == "all" for tok in tokens):
+        return None
+    kits: set[str] = {tok for tok in tokens if tok in SUPPORTED_KITS}
+    return kits or None
+
+
 def _parse_speeds_param(qs: dict) -> Optional[set[int]]:
     """Parse comma-separated ``speeds``/``speed`` query parameters into a set of MT/s ints."""
     raw_vals = qs.get("speeds", []) + qs.get("speed", [])
@@ -270,7 +282,14 @@ def _apply_query_filters(listings: list[dict], qs: dict) -> tuple[list[dict], st
 
     Always returns the 4-tuple ``(filtered, kit, max_price, limit)`` for caller compatibility.
     """
-    kit = qs.get("kit", ["all"])[0]
+    kits_set = _parse_kits_param(qs)
+    if kits_set is None:
+        kit = "all"
+    elif len(kits_set) == 1:
+        kit = next(iter(kits_set))
+    else:
+        kit = ",".join(k for k in SUPPORTED_KITS if k in kits_set)
+
     max_price = _parse_positive_float(qs.get("max_price", [""])[0])
     max_height = _parse_positive_float(qs.get("max_height", [""])[0])
     raw_limit = qs.get("limit", [""])[0].strip()
@@ -288,8 +307,8 @@ def _apply_query_filters(listings: list[dict], qs: dict) -> tuple[list[dict], st
             pass
 
     out = listings
-    if kit in SUPPORTED_KITS:
-        out = [x for x in out if x.get("kit_config") == kit]
+    if kits_set is not None:
+        out = [x for x in out if x.get("kit_config") in kits_set]
     if speeds is not None:
         out = [x for x in out if x.get("speed_mt") in speeds]
     if max_price is not None:
@@ -407,7 +426,13 @@ def render_gfm_markdown(
     """Format DDR5 listings as GitHub-Flavored Markdown (GFM) tables."""
     baselines = kit_baselines or {}
     speed_desc = ", ".join(f"{s} MT/s" for s in sorted(speeds)) if speeds else "All speeds (4800–9600+ MT/s)"
-    title_kit = _KIT_LABELS.get(kit, "All Kit Configurations")
+    selected_kits = [k for k in SUPPORTED_KITS if k in {p.strip() for p in kit.split(",")}] if kit != "all" else []
+    if len(selected_kits) == 1:
+        title_kit = _KIT_LABELS.get(selected_kits[0], selected_kits[0])
+    elif len(selected_kits) > 1:
+        title_kit = " + ".join(k.replace("x", "×") for k in selected_kits)
+    else:
+        title_kit = "All Kit Configurations"
     out: list[str] = [
         f"# UK DDR5 Price Radar — {title_kit}",
         "",
@@ -418,11 +443,12 @@ def render_gfm_markdown(
         out.append(f"- **Scanned At (UTC)**: `{scanned_at}`")
     out.append("")
 
-    if kit in SUPPORTED_KITS:
-        base = baselines.get(kit)
+    if len(selected_kits) == 1:
+        single_kit = selected_kits[0]
+        base = baselines.get(single_kit)
         if base:
             out.append(
-                f"> **Direct UK Baseline ({_KIT_LABELS.get(kit, kit)})**: Lowest purchasable price "
+                f"> **Direct UK Baseline ({_KIT_LABELS.get(single_kit, single_kit)})**: Lowest purchasable price "
                 f"**£{base['direct_uk_min_gbp']:.2f}** ({_md_escape_cell(base['direct_uk_min_retailer'])}). "
                 f"Flagged `≤ £{base['threshold_gbp']:.2f}` (−5%+)."
             )
@@ -432,8 +458,9 @@ def render_gfm_markdown(
         else:
             out.append("_No matching DDR5 listings._")
     else:
+        iter_kits = selected_kits or list(SUPPORTED_KITS)
         grouped_any = False
-        for k in SUPPORTED_KITS:
+        for k in iter_kits:
             kit_rows = [r for r in rows if r.get("kit_config") == k]
             if not kit_rows:
                 continue
@@ -539,6 +566,8 @@ class AppHandler(BaseHTTPRequestHandler):
                 data["total_listings"] = len(filtered)
                 if kit in SUPPORTED_KITS:
                     data["kit"] = kit
+                elif kit != "all":
+                    data["kits"] = kit.split(",")
                 if max_height is not None:
                     data["max_height"] = max_height
                 if speeds is not None:
@@ -613,7 +642,11 @@ class AppHandler(BaseHTTPRequestHandler):
                     item["url"],
                 ])
             csv_bytes = buf.getvalue().encode("utf-8")
-            fname = f"uk-ddr5-{kit.lower()}-prices.csv" if kit in SUPPORTED_KITS else "uk-ddr5-all-kits-prices.csv"
+            fname = (
+                f"uk-ddr5-{kit.lower()}-prices.csv"
+                if kit in SUPPORTED_KITS
+                else ("uk-ddr5-selected-kits-prices.csv" if kit != "all" else "uk-ddr5-all-kits-prices.csv")
+            )
             self.send_response(200)
             self.send_header("Content-Type", "text/csv; charset=utf-8")
             self.send_header("Content-Disposition", f'attachment; filename="{fname}"')
@@ -635,7 +668,11 @@ class AppHandler(BaseHTTPRequestHandler):
                 scanned_at=data.get("scanned_at"),
             )
             md_bytes = md_text.encode("utf-8")
-            fname = f"uk-ddr5-{kit.lower()}-prices.md" if kit in SUPPORTED_KITS else "uk-ddr5-all-kits-prices.md"
+            fname = (
+                f"uk-ddr5-{kit.lower()}-prices.md"
+                if kit in SUPPORTED_KITS
+                else ("uk-ddr5-selected-kits-prices.md" if kit != "all" else "uk-ddr5-all-kits-prices.md")
+            )
             self.send_response(200)
             self.send_header("Content-Type", "text/markdown; charset=utf-8")
             self.send_header("Content-Disposition", f'attachment; filename="{fname}"')

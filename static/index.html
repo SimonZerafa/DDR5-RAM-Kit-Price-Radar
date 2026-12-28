@@ -62,41 +62,57 @@
       </div>
     </header>
 
-    <!-- Separate Price List Selector Tabs -->
-    <nav class="kit-tabs" aria-label="Select DDR5 single module or kit configuration price list">
-      <button class="kit-tab kit-tab-single" data-kit="1x16GB" type="button">
-        <span class="kit-tab-title">1×16GB <span class="kit-tab-tag">Single</span></span>
-        <span class="kit-tab-count" id="kitCount-1x16GB">0</span>
-      </button>
-      <button class="kit-tab kit-tab-single" data-kit="1x24GB" type="button">
-        <span class="kit-tab-title">1×24GB <span class="kit-tab-tag">Single</span></span>
-        <span class="kit-tab-count" id="kitCount-1x24GB">0</span>
-      </button>
-      <button class="kit-tab kit-tab-single" data-kit="1x32GB" type="button">
-        <span class="kit-tab-title">1×32GB <span class="kit-tab-tag">Single</span></span>
-        <span class="kit-tab-count" id="kitCount-1x32GB">0</span>
-      </button>
-      <button class="kit-tab" data-kit="2x8GB" type="button">
-        <span class="kit-tab-title">2×8GB (16GB)</span>
-        <span class="kit-tab-count" id="kitCount-2x8GB">0</span>
-      </button>
-      <button class="kit-tab active" data-kit="2x16GB" type="button">
-        <span class="kit-tab-title">2×16GB (32GB)</span>
-        <span class="kit-tab-count" id="kitCount-2x16GB">0</span>
-      </button>
-      <button class="kit-tab" data-kit="2x24GB" type="button">
-        <span class="kit-tab-title">2×24GB (48GB)</span>
-        <span class="kit-tab-count" id="kitCount-2x24GB">0</span>
-      </button>
-      <button class="kit-tab" data-kit="2x32GB" type="button">
-        <span class="kit-tab-title">2×32GB (64GB)</span>
-        <span class="kit-tab-count" id="kitCount-2x32GB">0</span>
-      </button>
-      <button class="kit-tab" data-kit="2x64GB" type="button">
-        <span class="kit-tab-title">2×64GB (128GB)</span>
-        <span class="kit-tab-count" id="kitCount-2x64GB">0</span>
-      </button>
-    </nav>
+    <!-- Multi-Select Price List Selector Tabs -->
+    <section class="kit-selector-section" aria-label="Select DDR5 single module or kit configurations">
+      <div class="kit-selector-bar">
+        <div class="kit-selector-meta">
+          <span class="kit-selector-title">Kit Configurations</span>
+          <span id="kitSummary" class="kit-selector-summary">2×16GB selected — click tabs to toggle multiple</span>
+        </div>
+        <div class="kit-presets">
+          <button class="kit-preset-btn" data-kit-preset="all" type="button">All Kits</button>
+          <button class="kit-preset-btn" data-kit-preset="single" type="button">Single (1×)</button>
+          <button class="kit-preset-btn" data-kit-preset="dual" type="button">Dual (2×)</button>
+          <button class="kit-preset-btn" data-kit-preset="16gb" type="button">16GB</button>
+          <button class="kit-preset-btn" data-kit-preset="32gb" type="button">32GB</button>
+          <button class="kit-preset-btn" data-kit-preset="64gb" type="button">64GB</button>
+        </div>
+      </div>
+      <nav class="kit-tabs" aria-label="Toggle DDR5 single module or kit configuration price lists">
+        <button class="kit-tab kit-tab-single" data-kit="1x16GB" type="button" aria-pressed="false">
+          <span class="kit-tab-title">1×16GB <span class="kit-tab-tag">Single</span></span>
+          <span class="kit-tab-count" id="kitCount-1x16GB">0</span>
+        </button>
+        <button class="kit-tab kit-tab-single" data-kit="1x24GB" type="button" aria-pressed="false">
+          <span class="kit-tab-title">1×24GB <span class="kit-tab-tag">Single</span></span>
+          <span class="kit-tab-count" id="kitCount-1x24GB">0</span>
+        </button>
+        <button class="kit-tab kit-tab-single" data-kit="1x32GB" type="button" aria-pressed="false">
+          <span class="kit-tab-title">1×32GB <span class="kit-tab-tag">Single</span></span>
+          <span class="kit-tab-count" id="kitCount-1x32GB">0</span>
+        </button>
+        <button class="kit-tab" data-kit="2x8GB" type="button" aria-pressed="false">
+          <span class="kit-tab-title">2×8GB (16GB)</span>
+          <span class="kit-tab-count" id="kitCount-2x8GB">0</span>
+        </button>
+        <button class="kit-tab active" data-kit="2x16GB" type="button" aria-pressed="true">
+          <span class="kit-tab-title">2×16GB (32GB)</span>
+          <span class="kit-tab-count" id="kitCount-2x16GB">0</span>
+        </button>
+        <button class="kit-tab" data-kit="2x24GB" type="button" aria-pressed="false">
+          <span class="kit-tab-title">2×24GB (48GB)</span>
+          <span class="kit-tab-count" id="kitCount-2x24GB">0</span>
+        </button>
+        <button class="kit-tab" data-kit="2x32GB" type="button" aria-pressed="false">
+          <span class="kit-tab-title">2×32GB (64GB)</span>
+          <span class="kit-tab-count" id="kitCount-2x32GB">0</span>
+        </button>
+        <button class="kit-tab" data-kit="2x64GB" type="button" aria-pressed="false">
+          <span class="kit-tab-title">2×64GB (128GB)</span>
+          <span class="kit-tab-count" id="kitCount-2x64GB">0</span>
+        </button>
+      </nav>
+    </section>
 
     <!-- Live SSE Progress Drawer -->
     <section id="scanProgressPanel" class="scan-progress hidden" aria-live="polite">
@@ -193,6 +209,7 @@
 
         <select id="sortSelect" aria-label="Sort listings">
           <option value="price_asc">Sort: Lowest Price (£)</option>
+          <option value="price_per_gb_asc">Sort: Best Value (£/GB)</option>
           <option value="latency_asc">Sort: Fastest Latency (ns)</option>
           <option value="cas_asc">Sort: Tightest CL Timing</option>
           <option value="discount_desc">Sort: Biggest Saving (%)</option>

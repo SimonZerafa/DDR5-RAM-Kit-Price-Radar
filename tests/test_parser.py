@@ -354,6 +354,22 @@ class ParserTests(unittest.TestCase):
         self.assertEqual([x["stock_status"] for x in pre_only], ["preorder"])
         in_and_pre, *_ = _apply_query_filters(stock_rows, {"stock": ["in_stock,preorder"]})
         self.assertEqual([x["stock_status"] for x in in_and_pre], ["in_stock", "preorder"])
+
+        multi_out, multi_kit, *_ = _apply_query_filters(sample, {"kit": ["2x16GB,2x32GB"], "speeds": ["6000"]})
+        self.assertEqual(multi_kit, "2x16GB,2x32GB")
+        self.assertEqual([x["kit_config"] for x in multi_out], ["2x16GB", "2x32GB"])
+
+        from server import render_gfm_markdown
+        md = render_gfm_markdown(
+            [
+                {"title": "Kit A", "url": "https://example.com/a", "kit_config": "2x16GB", "speed_mt": 6000, "price_gbp": 380.0, "retailer": "Scan UK", "stock_text": "In Stock"},
+                {"title": "Kit B", "url": "https://example.com/b", "kit_config": "2x32GB", "speed_mt": 6000, "price_gbp": 390.0, "retailer": "Box.co.uk", "stock_text": "In Stock"},
+            ],
+            kit="2x16GB,2x32GB",
+        )
+        self.assertIn("2×16GB + 2×32GB", md)
+        self.assertIn("## 2×16GB (32GB) (1)", md)
+        self.assertIn("## 2×32GB (64GB) (1)", md)
         oos_only, *_ = _apply_query_filters(stock_rows, {"stock": ["out_of_stock"]})
         self.assertEqual([x["stock_status"] for x in oos_only], ["out_of_stock"])
         none_rows, *_ = _apply_query_filters(stock_rows, {"stock": ["none"]})

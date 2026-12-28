@@ -19,12 +19,33 @@
     7600, 7800, 8000, 8200, 8400, 8600, 8800, 9000, 9200, 9600,
   ];
 
+  const KIT_ORDER = ["1x16GB", "1x24GB", "1x32GB", "2x8GB", "2x16GB", "2x24GB", "2x32GB", "2x64GB"];
+  const VALID_KITS = new Set(KIT_ORDER);
+  const KIT_PRESETS = {
+    all: KIT_ORDER,
+    single: ["1x16GB", "1x24GB", "1x32GB"],
+    dual: ["2x8GB", "2x16GB", "2x24GB", "2x32GB", "2x64GB"],
+    "16gb": ["1x16GB", "2x8GB"],
+    "32gb": ["1x32GB", "2x16GB"],
+    "64gb": ["2x32GB"],
+  };
+  const KIT_PCPP_Z = {
+    "1x16GB": "16384001",
+    "1x24GB": "24576001",
+    "1x32GB": "32768001",
+    "2x8GB": "16384002",
+    "2x16GB": "32768002",
+    "2x24GB": "49152002",
+    "2x32GB": "65536002",
+    "2x64GB": "131072002",
+  };
+
   const state = {
     listings: [],
     ambiguousListings: [],
     sources: [],
     kitBaselines: {},
-    activeKit: "2x16GB",
+    activeKits: new Set(["2x16GB"]),
     selectedSpeeds: new Set(),
     view: "table",
     ambiguousExpanded: false,
@@ -53,6 +74,7 @@
     progressCounter: document.getElementById("progressCounter"),
     progressBarFill: document.getElementById("progressBarFill"),
     sourcePills: document.getElementById("sourcePills"),
+    kitSummary: document.getElementById("kitSummary"),
     kpiLowestLabel: document.getElementById("kpiLowestLabel"),
     kpiLowestPrice: document.getElementById("kpiLowestPrice"),
     kpiLowestSub: document.getElementById("kpiLowestSub"),
@@ -136,8 +158,57 @@
     return state.listings;
   }
 
+  function getSelectedKits() {
+    const ordered = KIT_ORDER.filter((k) => state.activeKits.has(k));
+    return ordered.length ? ordered : ["2x16GB"];
+  }
+
+  function getKitQueryValue() {
+    const selected = getSelectedKits();
+    if (selected.length === KIT_ORDER.length) return "all";
+    return selected.join(",");
+  }
+
+  function formatSelectedKitsLabel() {
+    const selected = getSelectedKits();
+    if (selected.length === KIT_ORDER.length) return "All 8 Kits";
+    if (selected.length === KIT_PRESETS.single.length && KIT_PRESETS.single.every((k) => state.activeKits.has(k))) {
+      return "All Single Modules (1×)";
+    }
+    if (selected.length === KIT_PRESETS.dual.length && KIT_PRESETS.dual.every((k) => state.activeKits.has(k))) {
+      return "All Dual Kits (2×)";
+    }
+    return selected.map((k) => k.replace("x", "×")).join(" + ");
+  }
+
+  function renderKitBadge(item) {
+    if (getSelectedKits().length <= 1) return "";
+    const cfg = (item.kit_config || "2x16GB").replace("x", "×");
+    return `<span class="badge badge-kit">${esc(cfg)}</span>`;
+  }
+
+  function syncKitTabsUi() {
+    const selected = getSelectedKits();
+    document.querySelectorAll(".kit-tab").forEach((t) => {
+      const on = state.activeKits.has(t.dataset.kit);
+      t.classList.toggle("active", on);
+      t.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+    document.querySelectorAll(".kit-preset-btn").forEach((btn) => {
+      const preset = KIT_PRESETS[btn.dataset.kitPreset];
+      const on = Boolean(preset) && selected.length === preset.length && preset.every((k) => state.activeKits.has(k));
+      btn.classList.toggle("active", on);
+    });
+    if (els.kitSummary) {
+      const label = formatSelectedKitsLabel();
+      els.kitSummary.textContent = selected.length === 1
+        ? `${label} selected — click tabs to toggle multiple`
+        : `${selected.length} kit types selected (${label})`;
+    }
+  }
+
   function getKitListings() {
-    return getVisibleBaseListings().filter((item) => (item.kit_config || "2x16GB") === state.activeKit);
+    return getVisibleBaseListings().filter((item) => state.activeKits.has(item.kit_config || "2x16GB"));
   }
 
   function updateKitTabCounts() {
@@ -318,6 +389,11 @@
     });
 
     items.sort((a, b) => {
+      if (sortBy === "price_per_gb_asc") {
+        const pa = a.price_gbp / Math.max(1, Number(a.capacity_gb) || 32);
+        const pb = b.price_gbp / Math.max(1, Number(b.capacity_gb) || 32);
+        return pa - pb || a.price_gbp - b.price_gbp;
+      }
       if (sortBy === "latency_asc") {
         const la = a.latency_ns ?? 999;
         const lb = b.latency_ns ?? 999;
@@ -347,10 +423,13 @@
   // ---------------------------------------------------------------------------
   /** Update the 5 summary KPI cards for the current filtered kit pool. */
   function renderKpis(filtered) {
-    const kitLabel = state.activeKit.replace("x", "×");
-    const isSingle = state.activeKit.startsWith("1x");
+    const selected = getSelectedKits();
+    const kitLabel = formatSelectedKitsLabel();
+    const isSingle = selected.length === 1 && selected[0].startsWith("1x");
     els.kpiLowestLabel.textContent = `Lowest UK Price (${kitLabel})`;
-    els.tableKitHeader.textContent = `DDR5 ${kitLabel} ${isSingle ? "Single Module" : "Kit"}`;
+    els.tableKitHeader.textContent = selected.length === 1
+      ? `DDR5 ${kitLabel} ${isSingle ? "Single Module" : "Kit"}`
+      : `DDR5 Kits (${kitLabel})`;
 
     const purchasable = filtered.filter((x) => x.stock_status !== "out_of_stock");
     const pool = purchasable.length ? purchasable : filtered;
@@ -427,7 +506,7 @@
       <a class="sale-card ${item.is_problematic ? "card-problematic" : ""}" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer" title="${esc(item.problematic_reason || "")}">
         <div class="sale-card-top">
           <span class="sale-tag">${item.is_problematic ? "⚠ Potentially Problematic" : esc(item.sale_badge || "Short-Term Sale")}</span>
-          <span class="sale-retailer">${renderFormFactorBadge(item)} ${esc(item.retailer)}</span>
+          <span class="sale-retailer">${renderKitBadge(item)} ${renderFormFactorBadge(item)} ${esc(item.retailer)}</span>
         </div>
         <div class="sale-title">${esc(item.title)}</div>
         <div class="sale-bottom">
@@ -572,20 +651,43 @@
   }
 
   function renderBaselineBanner() {
-    const b = state.kitBaselines?.[state.activeKit];
-    if (!b) {
+    const selected = getSelectedKits();
+    if (selected.length === 1) {
+      const k = selected[0];
+      const b = state.kitBaselines?.[k];
+      if (!b) {
+        els.baselineBanner.classList.add("hidden");
+        return;
+      }
+      const kitLabel = k.replace("x", "×");
+      els.baselineBanner.classList.remove("hidden");
+      els.baselineBanner.innerHTML = `
+        <div>
+          <strong>${kitLabel} Direct UK Baseline:</strong>
+          Lowest direct UK supplier price is <strong>${fmtGbp(b.direct_uk_min_gbp)}</strong> (${esc(b.direct_uk_min_retailer)}).
+          Listings at or below <strong>${fmtGbp(b.threshold_gbp)}</strong> (−5%+) are flagged as <strong>Potentially Problematic</strong>.
+        </div>
+        <div>${b.flagged_count} flagged in ${kitLabel}</div>
+      `;
+      return;
+    }
+
+    const withBase = selected.filter((k) => state.kitBaselines?.[k]);
+    if (!withBase.length) {
       els.baselineBanner.classList.add("hidden");
       return;
     }
-    const kitLabel = state.activeKit.replace("x", "×");
+    const summaryParts = withBase.map((k) => {
+      const b = state.kitBaselines[k];
+      return `<strong>${k.replace("x", "×")}:</strong> ${fmtGbp(b.direct_uk_min_gbp)} (flag ≤${fmtGbp(b.threshold_gbp)})`;
+    });
+    const totalFlagged = withBase.reduce((acc, k) => acc + (state.kitBaselines[k].flagged_count || 0), 0);
     els.baselineBanner.classList.remove("hidden");
     els.baselineBanner.innerHTML = `
       <div>
-        <strong>${kitLabel} Direct UK Baseline:</strong>
-        Lowest direct UK supplier price is <strong>${fmtGbp(b.direct_uk_min_gbp)}</strong> (${esc(b.direct_uk_min_retailer)}).
-        Listings at or below <strong>${fmtGbp(b.threshold_gbp)}</strong> (−5%+) are flagged as <strong>Potentially Problematic</strong>.
+        <strong>Direct UK Baselines (−5%+ flagged):</strong> ${summaryParts.join(" · ")}
       </div>
-      <div>${b.flagged_count} flagged in ${kitLabel}</div>
+      <div>${totalFlagged} flagged across selected kits</div>
     `;
   }
 
@@ -594,7 +696,7 @@
     els.filteredCount.textContent =
       totalMatched > filtered.length ? `${filtered.length} of ${totalMatched}` : String(filtered.length);
     if (!filtered.length) {
-      const kitLabel = state.activeKit.replace("x", "×");
+      const kitLabel = formatSelectedKitsLabel();
       const anyStockEnabled =
         (els.showInStock && els.showInStock.checked) ||
         (els.showPreorder && els.showPreorder.checked) ||
@@ -621,6 +723,7 @@
         <td>
           <a class="kit-title-link" href="${esc(item.url)}" target="_blank" rel="noopener noreferrer">${esc(item.title)}</a>
           <div class="kit-badges">
+            ${renderKitBadge(item)}
             ${renderFormFactorBadge(item)}
             <span class="badge">${esc(item.brand)}</span>
             ${item.brand === "Origin Storage" || (item.mpn && (item.mpn.endsWith("-OS") || /^OM\d+G5/i.test(item.mpn))) ? `<span class="badge badge-oem" title="Origin Storage OEM-matched replacement module (bare JEDEC PCB)">OEM Matched</span>` : ""}
@@ -700,6 +803,7 @@
               ? `<a class="kit-title-link compare-title-link" href="${esc(lead.url)}" target="_blank" rel="noopener noreferrer" title="Open lowest-priced vendor product page (${esc(lead.retailer)}) in a new window">${esc(lead.title)} ↗</a>`
               : `<div class="compare-title-link">${esc(lead.title)}</div>`}
             <div class="kit-badges">
+              ${renderKitBadge(lead)}
               ${renderFormFactorBadge(lead)}
               <span class="badge badge-speed">${lead.speed_mt} MT/s</span>
               ${lead.timings ? `<span class="badge badge-cl">${esc(lead.timings)}</span>` : ""}
@@ -790,7 +894,7 @@
         const cnt = counts.get(spd) || 0;
         const active = state.selectedSpeeds.has(spd);
         const cls = ["speed-chip", active ? "active" : "", cnt === 0 ? "empty" : ""].filter(Boolean).join(" ");
-        return `<button class="${cls}" data-speed="${spd}" type="button" aria-pressed="${active ? "true" : "false"}" title="Toggle ${spd} MT/s (${cnt} kits in ${state.activeKit})"><span>${spd}</span><span class="speed-chip-count">${cnt}</span></button>`;
+        return `<button class="${cls}" data-speed="${spd}" type="button" aria-pressed="${active ? "true" : "false"}" title="Toggle ${spd} MT/s (${cnt} kits in ${esc(formatSelectedKitsLabel())})"><span>${spd}</span><span class="speed-chip-count">${cnt}</span></button>`;
       })
       .join("");
 
@@ -836,7 +940,8 @@
       minS = sorted[0];
       maxS = sorted[sorted.length - 1];
     }
-    els.pcppManualLink.href = `https://uk.pcpartpicker.com/products/memory/#Z=16384001,24576001,32768001,16384002,32768002,49152002,65536002,131072002&S=${minS},${maxS}&X=100,2399999&sort=price`;
+    const zCodes = getSelectedKits().map((k) => KIT_PCPP_Z[k]).filter(Boolean).join(",");
+    els.pcppManualLink.href = `https://uk.pcpartpicker.com/products/memory/#Z=${zCodes || "32768002"}&S=${minS},${maxS}&X=100,2399999&sort=price`;
   }
 
   // ---------------------------------------------------------------------------
@@ -1170,8 +1275,10 @@
 
   function saveUiState() {
     try {
+      const selected = getSelectedKits();
       const payload = {
-        activeKit: state.activeKit,
+        activeKits: selected,
+        activeKit: selected[0],
         selectedSpeeds: Array.from(state.selectedSpeeds).sort((a, b) => a - b),
         view: state.view,
         search: els.searchInput.value,
@@ -1203,9 +1310,11 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return;
       const saved = JSON.parse(raw);
-      const validKits = new Set(["1x16GB", "1x24GB", "1x32GB", "2x8GB", "2x16GB", "2x24GB", "2x32GB", "2x64GB"]);
-      if (saved.activeKit && validKits.has(saved.activeKit)) {
-        state.activeKit = saved.activeKit;
+      if (Array.isArray(saved.activeKits)) {
+        const cleaned = saved.activeKits.filter((k) => VALID_KITS.has(k));
+        if (cleaned.length) state.activeKits = new Set(cleaned);
+      } else if (saved.activeKit && VALID_KITS.has(saved.activeKit)) {
+        state.activeKits = new Set([saved.activeKit]);
       }
       if (Array.isArray(saved.selectedSpeeds)) {
         state.selectedSpeeds = new Set(saved.selectedSpeeds.map(Number).filter((n) => Number.isFinite(n) && n >= 3200));
@@ -1246,9 +1355,7 @@
       setAmbiguousExpanded(Boolean(saved.ambiguousExpanded));
       state.savedRetailer = saved.retailer || "all";
 
-      document.querySelectorAll(".kit-tab").forEach((t) => {
-        t.classList.toggle("active", t.dataset.kit === state.activeKit);
-      });
+      syncKitTabsUi();
       renderSpeedSelector();
       if (state.view === "compare") {
         els.tabCompareMpn.classList.add("active");
@@ -1383,7 +1490,7 @@
 
   function updateExportHref() {
     const params = new URLSearchParams({
-      kit: state.activeKit,
+      kit: getKitQueryValue(),
       allow_sodimm: els.includeSodimm.checked ? "1" : "0",
     });
     const maxPrice = getNumericLimit(els.maxPriceInput, false);
@@ -1431,11 +1538,11 @@
   /** Build a GitHub-Flavored Markdown report for the currently filtered/sorted kit view. */
   function buildCurrentGfmMarkdown() {
     const { items, totalMatched } = getFilteredListings();
-    const kitLabel = state.activeKit.replace("x", "×");
+    const selected = getSelectedKits();
+    const kitLabel = formatSelectedKitsLabel();
     const speedsDesc = state.selectedSpeeds.size > 0
       ? Array.from(state.selectedSpeeds).sort((a, b) => a - b).map((s) => `${s} MT/s`).join(", ")
       : "All speeds (4800–9600+ MT/s)";
-    const base = state.kitBaselines[state.activeKit];
     const maxHeight = getNumericLimit(els.maxHeightInput, false);
     const stockModes = [];
     if (els.showInStock && els.showInStock.checked) stockModes.push("In Stock");
@@ -1451,12 +1558,16 @@
       `- **Filters**: ${stockSummary}${els.salesOnly.checked ? ", Sales Only" : ""}${els.hideProblematic.checked ? ", Hide Problematic" : ""}${maxHeight !== null ? `, Max Height ≤ ${maxHeight} mm (unverified kept)` : ""}`,
       "",
     ];
-    if (base) {
-      lines.push(
-        `> **Direct UK Baseline (${kitLabel})**: Lowest purchasable price **£${Number(base.direct_uk_min_gbp).toFixed(2)}** (${mdEscCell(base.direct_uk_min_retailer)}). Flagged \`≤ £${Number(base.threshold_gbp).toFixed(2)}\` (−5%+).`,
-        ""
-      );
+    for (const k of selected) {
+      const base = state.kitBaselines[k];
+      if (base) {
+        const kLbl = k.replace("x", "×");
+        lines.push(
+          `> **Direct UK Baseline (${kLbl})**: Lowest purchasable price **£${Number(base.direct_uk_min_gbp).toFixed(2)}** (${mdEscCell(base.direct_uk_min_retailer)}). Flagged \`≤ £${Number(base.threshold_gbp).toFixed(2)}\` (−5%+).`
+        );
+      }
     }
+    if (selected.some((k) => state.kitBaselines[k])) lines.push("");
 
     lines.push(
       "| # | Kit | MPN | Speed | Timings | Latency | Retailer | Stock | Offer / Notes | Price (£) |",
@@ -1526,7 +1637,10 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `uk-ddr5-${state.activeKit.toLowerCase()}-prices.md`;
+    const selected = getSelectedKits();
+    a.download = selected.length === 1
+      ? `uk-ddr5-${selected[0].toLowerCase()}-prices.md`
+      : (selected.length === KIT_ORDER.length ? "uk-ddr5-all-kits-prices.md" : "uk-ddr5-selected-kits-prices.md");
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1558,6 +1672,7 @@
       startCooldownTimer(0);
     }
     updateKitTabCounts();
+    syncKitTabsUi();
     updateExportHref();
     populateRetailerDropdown();
     populateColorDropdown();
@@ -1751,9 +1866,28 @@
 
   document.querySelectorAll(".kit-tab").forEach((tab) => {
     tab.addEventListener("click", () => {
-      document.querySelectorAll(".kit-tab").forEach((t) => t.classList.remove("active"));
-      tab.classList.add("active");
-      state.activeKit = tab.dataset.kit;
+      const k = tab.dataset.kit;
+      if (!VALID_KITS.has(k)) return;
+      if (state.activeKits.has(k)) {
+        if (state.activeKits.size === 1) return;
+        state.activeKits.delete(k);
+      } else {
+        state.activeKits.add(k);
+      }
+      syncKitTabsUi();
+      updateExportHref();
+      populateRetailerDropdown();
+      populateColorDropdown();
+      renderAll();
+    });
+  });
+
+  document.querySelectorAll(".kit-preset-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const preset = KIT_PRESETS[btn.dataset.kitPreset];
+      if (!preset) return;
+      state.activeKits = new Set(preset);
+      syncKitTabsUi();
       updateExportHref();
       populateRetailerDropdown();
       populateColorDropdown();
