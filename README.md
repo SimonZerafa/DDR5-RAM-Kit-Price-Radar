@@ -19,10 +19,11 @@ A live UK price-comparison and short-term sales web application with separate pr
 - **Persistent MPN Database & Search Fallbacks (`scraper/mpn_db.py`, `static/app.js`)**:
   - Maintains `data/mpn_specs_db.json` with verified manufacturer links (Kingston & Patriot SKU/Product Sheet PDFs, Corsair UK, Silicon Power UK, & KLEVV product pages, G.Skill product search, TeamGroup series, V-Color DB) using a 90-day verified TTL and 14-day unresolved backoff.
   - Unverified MPN badges automatically link to a pre-filled Google Search (`"MPN" OR (<Brand> DDR5 ...)`) for the exact SKU and close spec-equivalent alternatives.
-- **Polite Per-Host Rate Limiting & Cooldown (`scraper/http_client.py`, `server.py`)**:
-  - Enforces per-domain concurrency caps and request spacing (`_HOST_LIMIT_OVERRIDES` down to `(1, 2.5s)` for strict storefronts), `429`/`503` `Retry-After` backoff, and a `45s` server scan cooldown countdown.
-- **Streaming SSE UI, Local Persistence & Exports (`server.py`, `static/`)**:
-  - **3-Way Theme Switcher & Persistence**: Real-time SSE scan progress, live Local & Unix clocks (clicking opens `time.is` / `time.is/Unix_time` popups), **3-way sliding theme switcher** (`Dark` | `Dawn` *(Firefox Slate palette)* | `Light`, defined in `static/theme.css` and respecting OS preference + `localStorage`), fluid full-width responsive UI, saved local snapshots (`data/`), `Ambiguous Descriptions` vendor contact/email cards with **needed-info checklists, one-click likely resolutions, and auto-analysed resolution notes** (`data/ambiguous_resolutions.json`), CSV (`/api/export.csv`), and GFM Markdown (`/api/export.md` / client export).
+- **Polite Per-Host Rate Limiting, Cooldown & Graceful Shutdown (`scraper/http_client.py`, `server.py`)**:
+  - Enforces per-domain concurrency caps and request spacing (`_HOST_LIMIT_OVERRIDES` down to `(1, 2.5s)` for strict storefronts), `429`/`503` `Retry-After` backoff, a `45s` server scan cooldown countdown, serialized atomic JSON/Markdown writes, and `SIGTERM`/`SIGINT` request draining before exit.
+- **Multi-Kit Filtering, Streaming SSE UI & Exports (`server.py`, `static/`)**:
+  - **Multi-Select Kit Types & Value Sort**: Toggle multiple DDR5 kit configurations simultaneously (`1×16GB`–`2×64GB` or quick presets `All Kits`, `Single (1×)`, `Dual (2×)`, `16GB`, `32GB`, `64GB`), compare kits with per-row/card kit badges and combined Direct UK Baselines, sort by **`Best Value (£/GB)`**, and browse price-ordered **Short-Term Sales & Flash Markdowns** per active selection.
+  - **3-Way Theme Switcher & Persistence**: Real-time SSE scan progress, live Local & Unix clocks (clicking opens `time.is` / `time.is/Unix_time` popups), **3-way sliding theme switcher** (`Dark` | `Dawn` *(Firefox Slate palette)* | `Light`, defined in `static/theme.css` and respecting OS preference + `localStorage`), fluid full-width responsive UI, saved local snapshots (`data/`), `Ambiguous Descriptions` vendor contact/email cards with **needed-info checklists, one-click likely resolutions, and auto-analysed resolution notes** (`data/ambiguous_resolutions.json`), multi-kit CSV (`/api/export.csv`), and grouped GFM Markdown (`/api/export.md` / client export).
 
 ## Setup & Running Locally
 Requires **Python 3.11+** (and optionally `poppler-utils` / `pdftotext` for parsing Kingston PDF datasheets).
@@ -53,6 +54,7 @@ node --check static/app.js
 ```
 
 ## Documentation
+- **Changelog**: [CHANGELOG.md](CHANGELOG.md)
 - **Bill of Materials & Python Compatibility**: [docs/BILL_OF_MATERIALS.md](docs/BILL_OF_MATERIALS.md)
 - **Manufacturer Spec & MPN URL Lookup Notes**: [docs/manufacturer-spec-lookup-notes.md](docs/manufacturer-spec-lookup-notes.md)
 - **Shop MCP & UCP Expansion Notes**: [docs/shop-mcp-expansion-notes.md](docs/shop-mcp-expansion-notes.md)

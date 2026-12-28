@@ -1,7 +1,7 @@
 # Bill of Materials (BOM) & Compatibility Reference
 
 **Project:** DDR5 RAM Kit Price Radar  
-**Last Verified:** `2026-12-25` on Linux (`x86_64`)
+**Last Verified:** `2026-12-28` on Linux (`x86_64`)
 
 ---
 
@@ -9,7 +9,7 @@
 
 | Scope | Compatible Version | Notes |
 | :--- | :--- | :--- |
-| **Verified Runtime (Current)** | **Python `3.14.10`** | Tested and running cleanly across all **44 unit tests** and live server/SSE endpoints. |
+| **Verified Runtime (Current)** | **Python `3.14.10`** | Tested and running cleanly across all **45 unit tests** and live server/SSE endpoints. |
 | **Installed Stack Floor** | **Python `>= 3.11.5`** | Required by the currently installed transitive dependency `soupsieve 4.1.4` (`Requires-Python: >=3.11.5`); `requests 2.34.2` / `urllib3 2.8.0` require `>=3.10`. |
 | **Source Code & Stdlib Floor** | **Python `>= 3.9`** *(or `>= 3.7`)* | Code relies on `from __future__ import annotations` (3.7+), `http.server.ThreadingHTTPServer` (3.7+), `dataclasses` (3.7+), `concurrent.futures`, and `pathlib`. Running on Python 3.9/3.10 requires compatible earlier releases of `soupsieve`/`requests`/`urllib3`. |
 | **Recommended Versions** | **Python `3.11` – `3.14`** | All language features and installed third-party packages align cleanly with zero polyfills. |
@@ -84,7 +84,8 @@ pip install "requests>=2.31" "beautifulsoup4>=4.12" "lxml>=5.0"
 ---
 
 ## 6. Development & Test Tooling *(Not Required in Production)*
-- **Unit Test Runner:** Built-in Python `unittest` (`python3 -m unittest discover -s tests -v`, **44 tests**).
+- **Unit Test Runner:** Built-in Python `unittest` (`python3 -m unittest discover -s tests -v`, **45 tests**).
+- **Shell Script Syntax & Process Wrapper:** `scripts/radar-server.sh` (`bash -n` checked; manages background daemon via `data/server-<port>.pid` and `server.log`).
 - **Frontend Syntax Check:** Node.js syntax validator (`node --check static/app.js`).
 - **UI Verification Tools Used During Development:** Headless Chromium (`/usr/bin/chromium`) + Node.js (`v22`) CDP inspection scripts (optional; not imported or invoked by the application).
 
