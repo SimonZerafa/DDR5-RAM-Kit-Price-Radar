@@ -2,6 +2,27 @@
 
 All notable changes to **DDR5 RAM Kit Price Radar** are documented in this file alongside detailed Git commit messages.
 
+## [2026-12-29] — eBay UK Production Integration, Details Modal & Volatile `/dev/shm` Cache
+### Added
+- **eBay UK Buying Format Badges & Dual Auction/BIN Pricing**:
+  - Parsed `buyingOptions` (`FIXED_PRICE`, `BEST_OFFER`, `AUCTION`) and `currentBidPrice` in `scraper/sources.py` and `scraper/models.py` (`buying_format`, `bin_price_gbp`, `ebay_item_id`).
+  - Surfaced `Buy It Now`, `Best Offer (BIN)`, `Auction (BIN)`, and `Auction` badges plus dual **`Bid £...` / `BIN £...`** pricing in `static/app.js` and `static/styles.css`.
+- **Parallel eBay Search, `getItem` Enrichment & On-Demand `Details` Modal**:
+  - Parallelized eBay UK Browse API search and `getItem` calls (`ThreadPoolExecutor(max_workers=3)`), extracting MPNs, hidden SODIMM/ECC indicators, kit layouts, full timings, Brand, XMP/EXPO profiles, RGB, and heatsink colour from `description` and `localizedAspects`.
+  - Added `GET /api/ebay-item?item_id=...` in `server.py` and an on-demand **Details** button + native `<dialog>` modal (`#ebayDetailDialog`) in `static/index.html`, `static/app.js`, and `static/styles.css` (zero extra API calls when viewing cached items).
+- **Daily 5,000-Call Quota Tracker & Configurable RAM Retention**:
+  - Added atomic UTC daily call counter in `data/ebay_quota.json`, exposed on `/api/health`, `/api/listings`, and `/api/scan-stream`, and rendered as `#ebayQuotaPill` in the top bar.
+  - Added the **eBay min** filter-bar control (`#ebayCacheMinInput`, default `15` min) persisted in `localStorage` and passed via `ebay_cache_min`.
+- **Volatile `/dev/shm` (`tmpfs`) Persistence Across Restarts**:
+  - Added `scraper/shm_cache.py` (`0700` per-UID directory `/dev/shm/ddr5-ram-price-radar-<uid>`, `0600` atomic writes, symlink/UID checks) to preserve `HostRateLimiter` `429`/`503` backoffs, eBay RAM caches, hydrated `server.py` `_cache`, scan-to-scan diff stats (`scan_diff`), and per-source timing/error telemetry (`source_telemetry`) across restarts without persisting eBay data to disk.
+  - Updated `scripts/radar-server.sh` (`status` and `restart`) to report preserved `/dev/shm` cache files, and added `_load_dotenv()` in `server.py` for gitignored `.env` credentials.
+- **Footer Link Updates**:
+  - Added **eBay UK (Recent Sold)** (`LH_Complete=1&LH_Sold=1&_sop=13`) and updated **CCL Online** to `/pc-components/memory/desktop-memory/ddr5-desktop-memory/` in `static/index.html` and `docs/BILL_OF_MATERIALS.md`.
+
+### Changed & Fixed
+- **Strict Non-Persistence of eBay Listing Data**: Added `_strip_ephemeral_sources_for_disk()` in `server.py` so `ebay_uk` items remain in RAM / `/dev/shm` only and are never written to `data/listings_snapshot.json`.
+- **Expanded Unit Tests**: Added tests for `_save_disk_snapshot` eBay exclusion, `buyingOptions`/dual-price mapping, UTC daily quota rollover, `getItem` RAM caching/enrichment, and `/dev/shm` persistence (**50 tests passing**).
+
 ## [2026-12-28] — Accessibility, Modern Web Guidance & Documentation
 - **Accessibility & Modern Web Updates**:
   - Added `<meta name="color-scheme">` synchronized with `data-theme` (`dark`/`slate`/`light`) in `static/index.html` and `static/app.js`.

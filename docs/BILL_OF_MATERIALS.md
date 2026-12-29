@@ -1,7 +1,7 @@
 # Bill of Materials (BOM) & Compatibility Reference
 
 **Project:** DDR5 RAM Kit Price Radar  
-**Last Verified:** `2026-12-28` on Linux (`x86_64`)
+**Last Verified:** `2026-12-29` on Linux (`x86_64`)
 
 ---
 
@@ -9,7 +9,7 @@
 
 | Scope | Compatible Version | Notes |
 | :--- | :--- | :--- |
-| **Verified Runtime (Current)** | **Python `3.14.10`** | Tested and running cleanly across all **45 unit tests** and live server/SSE endpoints. |
+| **Verified Runtime (Current)** | **Python `3.14.10`** | Tested and running cleanly across all **50 unit tests** and live server/SSE endpoints. |
 | **Installed Stack Floor** | **Python `>= 3.11.5`** | Required by the currently installed transitive dependency `soupsieve 4.1.4` (`Requires-Python: >=3.11.5`); `requests 2.34.2` / `urllib3 2.8.0` require `>=3.10`. |
 | **Source Code & Stdlib Floor** | **Python `>= 3.9`** *(or `>= 3.7`)* | Code relies on `from __future__ import annotations` (3.7+), `http.server.ThreadingHTTPServer` (3.7+), `dataclasses` (3.7+), `concurrent.futures`, and `pathlib`. Running on Python 3.9/3.10 requires compatible earlier releases of `soupsieve`/`requests`/`urllib3`. |
 | **Recommended Versions** | **Python `3.11` – `3.14`** | All language features and installed third-party packages align cleanly with zero polyfills. |
@@ -108,7 +108,7 @@ pip install "requests>=2.31" "beautifulsoup4>=4.12" "lxml>=5.0"
 | `siliconpower_uk` | Silicon Power UK | `https://siliconpoweruk.com/collections/ddr5-gaming` (queried via `https://mcp.shop.com/`) | Shop MCP anonymous JSON-RPC (`GB`/`GBP`) |
 | `pcpartsuk` | PC Parts UK | `https://pcpartsuk.co.uk/pc-components/memory/pc-ram/ddr5-pc-ram` (`?p=1..N`) | Public HTTPS HTML (Magento 2 Hyvä) |
 | `backtotheoffice` | Back to the Office | `https://www.backtotheoffice.co.uk/collections/ddr5-ram` (`.../api/2025-01/graphql.json`) | Public Shopify Storefront GraphQL API |
-| `ebay_uk` | eBay UK (New & Used) | `https://www.ebay.co.uk` via `https://api.ebay.com/buy/browse/v1/item_summary/search` (`.../identity/v1/oauth2/token`, scope `https://api.ebay.com/oauth/api_scope`) | Official OAuth2 REST API (`EBAY_CLIENT_ID` / `EBAY_CLIENT_SECRET`) |
+| `ebay_uk` | eBay UK (New & Used) | `https://www.ebay.co.uk` via `https://api.ebay.com/buy/browse/v1/item_summary/search` & `/buy/browse/v1/item/{item_id}` (`.../identity/v1/oauth2/token`, scope `https://api.ebay.com/oauth/api_scope`) | Official OAuth2 REST API (`EBAY_CLIENT_ID` / `EBAY_CLIENT_SECRET` via `.env` or env; cached in RAM/`/dev/shm` only; quota in `data/ebay_quota.json`) |
 
 ### 7.2 Manufacturer Spec, Dimension, Timing & MPN Feeds
 
@@ -131,7 +131,7 @@ pip install "requests>=2.31" "beautifulsoup4>=4.12" "lxml>=5.0"
 | :--- | :--- | :--- |
 | **Header Clocks** | `https://time.is/`, `https://time.is/Unix_time` | `static/index.html`, `static/app.js` (clickable Local & Unix clock links opening sized popups). |
 | **MPN Fallback Search** | `https://www.google.com/search?q=...` | `static/app.js` (`🔍` search link on MPN badges without a cached `mfg_url`). |
-| **Footer Price-Check Links** | `https://uk.pcpartpicker.com/products/memory/...`, `https://uk.webuy.com/search?stext=ddr5+...`, `https://www.cclonline.com/search/?q=ddr5`, `https://pricespy.co.uk/search?search=ddr5`, `https://www.ebay.co.uk/sch/i.html?_nkw=ddr5+...` | `static/index.html`, `static/app.js` (dynamically updates PCPartPicker filters to active kit/speed range). |
+| **Footer Price-Check Links** | `https://uk.pcpartpicker.com/products/memory/...`, `https://uk.webuy.com/search?stext=ddr5+...`, `https://www.cclonline.com/pc-components/memory/desktop-memory/ddr5-desktop-memory/`, `https://pricespy.co.uk/search?search=ddr5`, `https://www.ebay.co.uk/sch/i.html?_nkw=ddr5+...` | `static/index.html`, `static/app.js` (dynamically updates PCPartPicker filters to active kit/speed range). |
 | **Vendor Support / Contact Pages** | `https://www.scan.co.uk/help/contact`, `https://help.overclockers.co.uk/hc/en-gb/requests/new`, `https://www.box.co.uk/contact-us`, `https://www.awd-it.co.uk/contact`, `https://www.novatech.co.uk/contact.html`, `https://www.amazon.co.uk/gp/help/customer/contact-us`, `https://help.corsair.com/`, `https://www.memoryc.com/help/contact.html`, `https://www.ebay.co.uk/help/home`, `https://www.hotukdeals.com/`, `https://computerorbit.com`, `https://siliconpoweruk.com`, `https://pcpartsuk.co.uk`, `https://www.backtotheoffice.co.uk/pages/contact` | `scraper/models.py` (`VENDOR_CONTACTS` used in **Ambiguous Descriptions** vendor report cards). |
 
 ### 7.4 Reference Documentation & Design Assets *(Offline / Reference Only)*

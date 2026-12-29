@@ -20,6 +20,8 @@ from urllib.parse import urlparse
 
 import requests
 
+from .shm_cache import shm_load_json, shm_save_json
+
 
 DEFAULT_HEADERS = {
     "User-Agent": (
@@ -53,14 +55,46 @@ _HOST_LIMIT_OVERRIDES: Dict[str, tuple[int, float]] = {
 class HostRateLimiter:
     """Thread-safe per-domain concurrency cap, request spacing, and 429/503 backoff."""
 
-    def __init__(self, max_per_host: int = 2, min_interval_s: float = 0.4) -> None:
+    def __init__(self, max_per_host: int = 2, min_interval_s: float = 0.4, *, persist_shm: bool = False) -> None:
         """Initialize per-host concurrency and pacing limits."""
         self.max_per_host = max(1, max_per_host)
         self.min_interval_s = max(0.0, min_interval_s)
+        self._persist_shm = persist_shm
         self._guard = threading.Lock()
         self._semaphores: Dict[str, threading.Semaphore] = {}
         self._host_locks: Dict[str, threading.Lock] = {}
         self._next_allowed: Dict[str, float] = {}
+        self._backoff_wall: Dict[str, float] = {}
+        if self._persist_shm:
+            self._load_shm_backoffs()
+
+    def _load_shm_backoffs(self) -> None:
+        """Hydrate still-active 429/503 backoff deadlines from volatile ``/dev/shm``."""
+        raw = shm_load_json("host_backoffs.json")
+        if not raw or not isinstance(raw.get("hosts"), dict):
+            return
+        now_wall = time.time()
+        now_mono = time.monotonic()
+        for host, deadline_wall in raw["hosts"].items():
+            try:
+                rem = float(deadline_wall) - now_wall
+            except (TypeError, ValueError):
+                continue
+            if 0.0 < rem <= 20.0:
+                _, hlock = self._get_host_controls(str(host))
+                with hlock:
+                    self._next_allowed[str(host)] = max(self._next_allowed.get(str(host), 0.0), now_mono + rem)
+                    self._backoff_wall[str(host)] = float(deadline_wall)
+
+    def _save_shm_backoffs(self) -> None:
+        """Persist active future backoff deadlines to volatile ``/dev/shm``."""
+        if not self._persist_shm:
+            return
+        now_wall = time.time()
+        with self._guard:
+            active = {h: dl for h, dl in self._backoff_wall.items() if dl > now_wall}
+            self._backoff_wall = active
+        shm_save_json("host_backoffs.json", {"hosts": active})
 
     def _get_host_controls(self, host: str) -> tuple[threading.Semaphore, threading.Lock]:
         """Lazily create semaphore and spacing lock for a hostname."""
@@ -103,9 +137,14 @@ class HostRateLimiter:
             target = time.monotonic() + clamped
             if target > self._next_allowed.get(host, 0.0):
                 self._next_allowed[host] = target
+            if self._persist_shm:
+                with self._guard:
+                    self._backoff_wall[host] = time.time() + clamped
+        if self._persist_shm:
+            self._save_shm_backoffs()
 
 
-_GLOBAL_LIMITER = HostRateLimiter(max_per_host=2, min_interval_s=0.4)
+_GLOBAL_LIMITER = HostRateLimiter(max_per_host=2, min_interval_s=0.4, persist_shm=True)
 
 
 def _parse_retry_after(resp: requests.Response, attempt: int) -> float:

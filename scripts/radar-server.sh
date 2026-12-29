@@ -22,6 +22,19 @@ fi
 
 PID_FILE="${APP_DIR}/data/server-${PORT}.pid"
 LOG_FILE="${APP_DIR}/server.log"
+SHM_DIR="/dev/shm/ddr5-ram-price-radar-$(id -u)"
+
+shm_cache_summary() {
+  if [[ -d "${SHM_DIR}" ]]; then
+    local count
+    count="$(find "${SHM_DIR}" -maxdepth 1 -type f -name '*.json' 2>/dev/null | wc -l | tr -d '[:space:]')"
+    if [[ "${count}" -gt 0 ]]; then
+      echo "${count} volatile cache file(s) in ${SHM_DIR}"
+      return 0
+    fi
+  fi
+  return 1
+}
 
 if [[ -x "${APP_DIR}/.venv/bin/python" ]]; then
   PYTHON_BIN="${APP_DIR}/.venv/bin/python"
@@ -66,6 +79,10 @@ cmd_status() {
       echo "Running (PID ${pid}) at http://127.0.0.1:${PORT} [HTTP OK]"
     else
       echo "Running (PID ${pid}) at http://127.0.0.1:${PORT} [HTTP not responding yet]"
+    fi
+    local shm_info=""
+    if shm_info="$(shm_cache_summary)"; then
+      echo "RAM cache: ${shm_info}"
     fi
     return 0
   fi
@@ -163,6 +180,10 @@ case "${COMMAND}" in
     cmd_stop
     ;;
   restart)
+    local shm_info=""
+    if shm_info="$(shm_cache_summary)"; then
+      echo "Preserving ${shm_info} across restart"
+    fi
     cmd_stop || true
     cmd_start
     ;;

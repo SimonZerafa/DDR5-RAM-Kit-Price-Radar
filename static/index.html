@@ -47,6 +47,7 @@
           </a>
         </div>
         <span id="scanMeta" class="scan-meta">Connecting to UK sources...</span>
+        <span id="ebayQuotaPill" class="ebay-quota-pill hidden" title="eBay Browse API calls used today (UTC)"></span>
         <div id="themeSwitch" class="theme-switch" role="radiogroup" aria-label="Select colour theme" data-active-index="0">
           <span class="theme-switch-thumb" aria-hidden="true"></span>
           <button type="button" class="theme-opt active" data-theme-choice="dark" role="radio" aria-checked="true" title="Dark theme">🌙 Dark</button>
@@ -248,6 +249,19 @@
             <option value="100"></option>
           </datalist>
         </div>
+
+        <div class="limit-field" title="Minimum minutes to keep eBay UK results &amp; descriptions in RAM before re-querying eBay API (0 = always refresh)">
+          <span class="limit-prefix">eBay min</span>
+          <input id="ebayCacheMinInput" type="number" min="0" max="1440" step="5" value="15" list="ebayCacheMinPresets" aria-label="Minimum minutes to keep eBay UK results in RAM" />
+          <datalist id="ebayCacheMinPresets">
+            <option value="0"></option>
+            <option value="5"></option>
+            <option value="15"></option>
+            <option value="30"></option>
+            <option value="60"></option>
+            <option value="180"></option>
+          </datalist>
+        </div>
       </div>
 
       <div class="speed-filter-row" role="group" aria-label="Select DDR5 speeds in MT/s">
@@ -384,13 +398,30 @@
           <a class="manual-pill manual-pill-cex" href="https://uk.webuy.com/search?stext=ddr5+48gb" target="_blank" rel="noopener noreferrer">CeX UK — DDR5 48GB ↗</a>
           <a class="manual-pill manual-pill-cex" href="https://uk.webuy.com/search?stext=ddr5+64gb" target="_blank" rel="noopener noreferrer">CeX UK — DDR5 64GB ↗</a>
           <a id="pcppManualLink" class="manual-pill" href="https://uk.pcpartpicker.com/products/memory/#Z=16384001,24576001,32768001,16384002,32768002,49152002,65536002,131072002&S=4800,9600&X=100,2399999&sort=price" target="_blank" rel="noopener noreferrer">PCPartPicker UK (1×16–1×32 / 2×8–2×64) ↗</a>
-          <a class="manual-pill" href="https://www.cclonline.com/search/?q=ddr5" target="_blank" rel="noopener noreferrer">CCL Online ↗</a>
+          <a class="manual-pill" href="https://www.cclonline.com/pc-components/memory/desktop-memory/ddr5-desktop-memory/" target="_blank" rel="noopener noreferrer">CCL Online (DDR5 Desktop) ↗</a>
           <a class="manual-pill" href="https://pricespy.co.uk/search?search=ddr5" target="_blank" rel="noopener noreferrer">PriceSpy UK ↗</a>
           <a id="ebayManualLink" class="manual-pill" href="https://www.ebay.co.uk/sch/i.html?_nkw=ddr5+(1x16gb,1x24gb,1x32gb,2x8gb,2x16gb,2x24gb,2x32gb,2x64gb)&_sop=15&LH_PrefLoc=1&LH_ItemCondition=1000|1500|2000|2500|3000" target="_blank" rel="noopener noreferrer">eBay UK (New &amp; Used, excl. Spares) ↗</a>
+          <a id="ebaySoldManualLink" class="manual-pill" href="https://www.ebay.co.uk/sch/i.html?_nkw=ddr5+(1x16gb,1x24gb,1x32gb,2x8gb,2x16gb,2x24gb,2x32gb,2x64gb)&_sop=13&LH_PrefLoc=1&LH_Complete=1&LH_Sold=1&LH_ItemCondition=1000|1500|2000|2500|3000" target="_blank" rel="noopener noreferrer">eBay UK (Recent Sold) ↗</a>
         </div>
       </div>
     </section>
   </div>
+
+  <dialog id="ebayDetailDialog" class="ebay-dialog" aria-labelledby="ebayDialogTitle">
+    <div class="ebay-dialog-card">
+      <div class="ebay-dialog-header">
+        <div>
+          <h3 id="ebayDialogTitle" class="ebay-dialog-title">eBay UK Item Details</h3>
+          <div id="ebayDialogSub" class="ebay-dialog-sub"></div>
+        </div>
+        <button id="ebayDialogCloseBtn" type="button" class="ebay-dialog-close" aria-label="Close item details">×</button>
+      </div>
+      <div id="ebayDialogBody" class="ebay-dialog-body"></div>
+      <div class="ebay-dialog-footer">
+        <a id="ebayDialogLink" class="btn btn-primary" href="https://www.ebay.co.uk" target="_blank" rel="noopener noreferrer">Open on eBay ↗</a>
+      </div>
+    </div>
+  </dialog>
 
   <script src="/app.js"></script>
 </body>

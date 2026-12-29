@@ -411,6 +411,7 @@ class ParserTests(unittest.TestCase):
     def test_disk_snapshot_save_and_reload(self):
         """Verify atomic JSON snapshot save/reload across simulated server restarts."""
         import tempfile
+        import time
         import server
 
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -3139,6 +3140,296 @@ class ParserTests(unittest.TestCase):
             self.assertTrue(ocuk_p.exists())
             self.assertFalse(other_p.with_suffix(".tmp").exists())
             self.assertFalse(ocuk_p.with_suffix(".tmp").exists())
+
+    def test_save_disk_snapshot_omits_ebay_uk_listings(self) -> None:
+        """Verify eBay UK listings stay in memory only and are never persisted to disk."""
+        import json as _json
+        import tempfile
+        import time
+        import server
+
+        with tempfile.TemporaryDirectory() as td:
+            snap_path = Path(td) / "listings_snapshot.json"
+            payload = {
+                "listings": [
+                    {"source_id": "scan_uk", "title": "Scan Kit", "price_gbp": 99.0},
+                    {"source_id": "ebay_uk", "title": "eBay Kit", "price_gbp": 89.0},
+                ],
+                "ambiguous_listings": [
+                    {"source_id": "ebay_uk", "title": "eBay Ambiguous"},
+                    {"source_id": "ccl_uk", "title": "CCL Ambiguous"},
+                ],
+                "sources": [
+                    {"id": "scan_uk", "count": 1, "status": "ok"},
+                    {"id": "ebay_uk", "count": 1, "status": "ok"},
+                ],
+                "total_listings": 2,
+                "total_ambiguous": 2,
+            }
+            with patch.object(server, "SNAPSHOT_PATH", snap_path):
+                server._save_disk_snapshot(False, 1700000000.0, payload)
+
+            # In-memory payload remains untouched
+            self.assertEqual(len(payload["listings"]), 2)
+            self.assertEqual(len(payload["ambiguous_listings"]), 2)
+
+            # Disk snapshot omits all ebay_uk items
+            saved = _json.loads(snap_path.read_text(encoding="utf-8"))["sodimm_0"]["data"]
+            self.assertEqual([x["source_id"] for x in saved["listings"]], ["scan_uk"])
+            self.assertEqual([x["source_id"] for x in saved["ambiguous_listings"]], ["ccl_uk"])
+            self.assertEqual(saved["total_listings"], 1)
+            self.assertEqual(saved["total_ambiguous"], 1)
+            ebay_src = next(s for s in saved["sources"] if s["id"] == "ebay_uk")
+            self.assertEqual(ebay_src["count"], 0)
+
+    def test_ebay_buying_format_badges_and_auction_bin_prices(self) -> None:
+        """Verify eBay buyingOptions map to Buy It Now / Best Offer / Auction (+ BIN) and dual prices."""
+        import scraper.sources as sources
+
+        sample_items = [
+            {
+                "title": "Corsair Vengeance 32GB (2x16GB) DDR5 6000MHz C36",
+                "conditionId": "1000",
+                "condition": "New",
+                "buyingOptions": ["FIXED_PRICE"],
+                "price": {"value": "99.99", "currency": "GBP"},
+                "itemWebUrl": "https://www.ebay.co.uk/itm/1",
+            },
+            {
+                "title": "Kingston FURY Beast 32GB (2x16GB) DDR5 6000MHz C30",
+                "conditionId": "3000",
+                "condition": "Used",
+                "buyingOptions": ["FIXED_PRICE", "BEST_OFFER"],
+                "price": {"value": "85.00", "currency": "GBP"},
+                "shippingOptions": [{"shippingCost": {"value": "3.50", "currency": "GBP"}}],
+                "itemWebUrl": "https://www.ebay.co.uk/itm/2",
+            },
+            {
+                "title": "G.Skill Trident Z5 32GB (2x16GB) DDR5 6400MHz C32",
+                "conditionId": "3000",
+                "condition": "Used",
+                "buyingOptions": ["AUCTION", "FIXED_PRICE"],
+                "currentBidPrice": {"value": "70.00", "currency": "GBP"},
+                "price": {"value": "110.00", "currency": "GBP"},
+                "shippingOptions": [{"shippingCost": {"value": "5.00", "currency": "GBP"}}],
+                "itemWebUrl": "https://www.ebay.co.uk/itm/3",
+            },
+            {
+                "title": "Crucial 32GB (2x16GB) DDR5 5600MHz C46",
+                "conditionId": "3000",
+                "condition": "Used",
+                "buyingOptions": ["AUCTION"],
+                "currentBidPrice": {"value": "55.00", "currency": "GBP"},
+                "itemWebUrl": "https://www.ebay.co.uk/itm/4",
+            },
+        ]
+
+        class _FakeResp:
+            def __init__(self, payload: dict):
+                self._payload = payload
+
+            def raise_for_status(self) -> None:
+                return None
+
+            def json(self) -> dict:
+                return self._payload
+
+        with (
+            patch.dict(os.environ, {"EBAY_CLIENT_ID": "id", "EBAY_CLIENT_SECRET": "sec"}),
+            patch.object(sources, "_get_ebay_access_token", return_value="tok"),
+            patch.object(sources, "polite_get", side_effect=lambda *a, **kw: _FakeResp({"itemSummaries": sample_items})),
+        ):
+            listings = sources.scrape_ebay_uk()
+
+        by_url = {item.url: item for item in listings}
+        self.assertEqual(by_url["https://www.ebay.co.uk/itm/1"].buying_format, "Buy It Now")
+        self.assertIsNone(by_url["https://www.ebay.co.uk/itm/1"].bin_price_gbp)
+
+        self.assertEqual(by_url["https://www.ebay.co.uk/itm/2"].buying_format, "Best Offer (BIN)")
+        self.assertEqual(by_url["https://www.ebay.co.uk/itm/2"].price_gbp, 88.50)
+        self.assertIsNone(by_url["https://www.ebay.co.uk/itm/2"].bin_price_gbp)
+
+        self.assertEqual(by_url["https://www.ebay.co.uk/itm/3"].buying_format, "Auction (BIN)")
+        self.assertEqual(by_url["https://www.ebay.co.uk/itm/3"].price_gbp, 75.00)
+        self.assertEqual(by_url["https://www.ebay.co.uk/itm/3"].bin_price_gbp, 115.00)
+
+        self.assertEqual(by_url["https://www.ebay.co.uk/itm/4"].buying_format, "Auction")
+        self.assertEqual(by_url["https://www.ebay.co.uk/itm/4"].price_gbp, 55.00)
+        self.assertIsNone(by_url["https://www.ebay.co.uk/itm/4"].bin_price_gbp)
+
+    def test_ebay_quota_counter_persists_and_resets_by_utc_day(self) -> None:
+        """Verify parallel eBay queries increment today's 5,000/day counter and reset on a new UTC day."""
+        import json as _json
+        import tempfile
+        import scraper.sources as sources
+
+        with tempfile.TemporaryDirectory() as td:
+            qpath = Path(td) / "ebay_quota.json"
+            with patch.object(sources, "EBAY_QUOTA_PATH", qpath):
+                with patch.object(sources, "_utc_today_str", return_value="2026-12-28"):
+                    st0 = sources.get_ebay_quota_status()
+                    self.assertEqual(st0["calls_today"], 0)
+                    self.assertEqual(st0["remaining"], 5000)
+
+                    st1 = sources._record_ebay_api_calls(8)
+                    self.assertEqual(st1["calls_today"], 8)
+                    self.assertEqual(st1["remaining"], 4992)
+
+                    st2 = sources._record_ebay_api_calls(8)
+                    self.assertEqual(st2["calls_today"], 16)
+                    self.assertEqual(_json.loads(qpath.read_text(encoding="utf-8"))["calls_today"], 16)
+
+                # New UTC date resets daily count
+                with patch.object(sources, "_utc_today_str", return_value="2026-12-29"):
+                    st_next = sources.get_ebay_quota_status()
+                    self.assertEqual(st_next["calls_today"], 0)
+                    self.assertEqual(st_next["remaining"], 5000)
+
+    def test_ebay_getitem_ram_cache_and_enrichment(self) -> None:
+        """Verify getItem enriches MPN/form factor/timings in RAM only and respects cache_ttl_minutes."""
+        import tempfile
+        import scraper.sources as sources
+
+        search_payload = {
+            "itemSummaries": [
+                {
+                    "itemId": "v1|999000111|0",
+                    "title": "Corsair 32GB (2x16GB) DDR5 6000MHz",
+                    "conditionId": "3000",
+                    "condition": "Used",
+                    "buyingOptions": ["FIXED_PRICE"],
+                    "price": {"value": "95.00", "currency": "GBP"},
+                    "itemWebUrl": "https://www.ebay.co.uk/itm/999000111",
+                }
+            ]
+        }
+        item_payload = {
+            "mpn": "CMK32GX5M2B6000Z30",
+            "brand": "Corsair",
+            "shortDescription": "Black Vengeance EXPO kit",
+            "description": "<p>Timings 30-36-36-76, AMD EXPO, UDIMM desktop memory</p>",
+            "localizedAspects": [
+                {"name": "Brand", "value": "Corsair"},
+                {"name": "MPN", "value": "CMK32GX5M2B6000Z30"},
+                {"name": "Form Factor", "value": "DIMM"},
+            ],
+        }
+
+        class _FakeResp:
+            def __init__(self, payload: dict):
+                self._payload = payload
+
+            def raise_for_status(self) -> None:
+                return None
+
+            def json(self) -> dict:
+                return self._payload
+
+        call_urls: list[str] = []
+
+        def _fake_get(url: str, *a, **kw):
+            call_urls.append(url)
+            if "/item_summary/search" in url:
+                return _FakeResp(search_payload)
+            return _FakeResp(item_payload)
+
+        with tempfile.TemporaryDirectory() as td:
+            qpath = Path(td) / "ebay_quota.json"
+            with (
+                patch.dict(os.environ, {"EBAY_CLIENT_ID": "id", "EBAY_CLIENT_SECRET": "sec"}),
+                patch.object(sources, "EBAY_QUOTA_PATH", qpath),
+                patch.object(sources, "_get_ebay_access_token", return_value="tok"),
+                patch.object(sources, "polite_get", side_effect=_fake_get),
+                patch.object(sources, "shm_save_json", return_value=True),
+            ):
+                sources._ebay_item_cache.clear()
+                sources._ebay_search_cache.clear()
+
+                # Scan 1 (cold): 8 search calls + 1 getItem call = 9
+                res1 = sources.scrape_ebay_uk(allow_sodimm=False, cache_ttl_minutes=15)
+                self.assertEqual(len(res1), 1)
+                self.assertEqual(res1[0].ebay_item_id, "v1|999000111|0")
+                self.assertEqual(res1[0].mpn, "CMK32GX5M2B6000Z30")
+                self.assertEqual(res1[0].timings, "30-36-36-76")
+                self.assertEqual(res1[0].color, "Cool Grey")
+                self.assertEqual(len(call_urls), 9)
+
+                cached_detail = sources.get_cached_ebay_item_detail("v1|999000111|0")
+                self.assertIsNotNone(cached_detail)
+                self.assertEqual(len(cached_detail["aspects"]), 3)
+                self.assertIn("AMD EXPO", cached_detail["description_text"])
+                self.assertEqual(len(call_urls), 9)  # 0 extra API calls
+
+                # Scan 2 (warm, within 15 min): 0 API calls
+                res2 = sources.scrape_ebay_uk(allow_sodimm=False, cache_ttl_minutes=15)
+                self.assertEqual(len(res2), 1)
+                self.assertEqual(len(call_urls), 9)
+
+                # Scan 3 (cache_ttl_minutes=0 forces fresh search + getItem): +9 calls = 18
+                res3 = sources.scrape_ebay_uk(allow_sodimm=False, cache_ttl_minutes=0)
+                self.assertEqual(len(res3), 1)
+                self.assertEqual(len(call_urls), 18)
+
+                sources._ebay_item_cache.clear()
+                sources._ebay_search_cache.clear()
+
+    def test_shm_cache_persistence_items_1_to_4(self) -> None:
+        """Verify volatile /dev/shm persistence for backoffs, server cache, scan diff, and telemetry."""
+        import tempfile
+        import time
+        import server
+        import scraper.shm_cache as shm_cache
+        from scraper.http_client import HostRateLimiter
+
+        with tempfile.TemporaryDirectory() as td:
+            shm_dir = Path(td)
+            with (
+                patch.object(shm_cache, "SHM_DIR", shm_dir),
+                patch.object(shm_cache, "SHM_ROOT", shm_dir.parent),
+            ):
+                # 1. HostRateLimiter backoff persistence
+                lim1 = HostRateLimiter(persist_shm=True)
+                lim1.apply_backoff("example.co.uk", 5.0)
+                lim2 = HostRateLimiter(persist_shm=True)
+                self.assertIn("example.co.uk", lim2._backoff_wall)
+                self.assertGreater(lim2._backoff_wall["example.co.uk"], time.time())
+
+                # 2. Server _cache save/reload
+                with server._cache_lock:
+                    server._cache.clear()
+                    server._cache[False] = (1700000000.0, {"listings": [{"source_id": "ebay_uk", "url": "u1", "price_gbp": 90.0}]})
+                server._save_shm_server_cache()
+                with server._cache_lock:
+                    server._cache.clear()
+                server._load_shm_server_cache()
+                with server._cache_lock:
+                    self.assertIn(False, server._cache)
+                    self.assertEqual(server._cache[False][1]["listings"][0]["source_id"], "ebay_uk")
+
+                # 3. Scan-to-scan diff
+                server._update_shm_scan_diff([{"source_id": "scan", "url": "https://a", "price_gbp": 100.0}], 10.0)
+                diff2 = server._update_shm_scan_diff(
+                    [
+                        {"source_id": "scan", "url": "https://a", "price_gbp": 90.0},
+                        {"source_id": "ebay_uk", "url": "https://b", "price_gbp": 80.0},
+                    ],
+                    20.0,
+                )
+                self.assertEqual(diff2["added"], 1)
+                self.assertEqual(diff2["price_drops"], 1)
+                self.assertEqual(diff2["removed"], 0)
+
+                # 4. Per-source telemetry
+                server._source_telemetry.clear()
+                tel = server._update_shm_source_telemetry(
+                    [
+                        {"source_id": "ebay_uk", "duration_ms": 400, "status": "ok", "error": None},
+                        {"source_id": "scan", "duration_ms": 1200, "status": "error", "error": "timeout"},
+                    ]
+                )
+                self.assertEqual(tel["ebay_uk"]["runs"], 1)
+                self.assertEqual(tel["scan"]["errors"], 1)
+                self.assertEqual(tel["scan"]["last_error"], "timeout")
 
 
 if __name__ == "__main__":

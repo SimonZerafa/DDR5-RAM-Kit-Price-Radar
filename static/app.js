@@ -65,6 +65,7 @@
     localClockLink: document.getElementById("localClockLink"),
     unixClockLink: document.getElementById("unixClockLink"),
     scanMeta: document.getElementById("scanMeta"),
+    ebayQuotaPill: document.getElementById("ebayQuotaPill"),
     themeSwitch: document.getElementById("themeSwitch"),
     rescanBtn: document.getElementById("rescanBtn"),
     rescanLabel: document.getElementById("rescanLabel"),
@@ -103,6 +104,7 @@
     maxPriceInput: document.getElementById("maxPriceInput"),
     maxHeightInput: document.getElementById("maxHeightInput"),
     maxItemsInput: document.getElementById("maxItemsInput"),
+    ebayCacheMinInput: document.getElementById("ebayCacheMinInput"),
     showInStock: document.getElementById("showInStock"),
     showPreorder: document.getElementById("showPreorder"),
     showOutOfStock: document.getElementById("showOutOfStock"),
@@ -731,6 +733,8 @@
             <span class="badge">${esc(item.brand)}</span>
             ${item.brand === "Origin Storage" || (item.mpn && (item.mpn.endsWith("-OS") || /^OM\d+G5/i.test(item.mpn))) ? `<span class="badge badge-oem" title="Origin Storage OEM-matched replacement module (bare JEDEC PCB)">OEM Matched</span>` : ""}
             ${item.condition && item.condition !== "New" ? `<span class="badge badge-sale">${esc(item.condition)}</span>` : ""}
+            ${item.buying_format ? `<span class="badge ${item.buying_format.startsWith("Auction") ? "badge-ebay-auction" : item.buying_format.startsWith("Best Offer") ? "badge-ebay-offer" : "badge-ebay-bin"}" title="eBay buying format">${esc(item.buying_format)}</span>` : ""}
+            ${item.ebay_item_id ? `<button type="button" class="badge badge-ebay-details" data-ebay-item-id="${esc(item.ebay_item_id)}" data-ebay-title="${esc(item.title)}" data-ebay-url="${esc(item.url)}" title="View cached eBay Item Specifics &amp; seller description">Details</button>` : ""}
             ${profileBadgeHtml}
             ${heightBadgeHtml}
             ${renderColorBadge(item)}
@@ -760,7 +764,8 @@
           ${item.is_problematic && item.problematic_reason ? `<div class="problematic-note">${esc(item.problematic_reason)}</div>` : ""}
         </td>
         <td>
-          <div class="price-now">${fmtGbp(item.price_gbp)}</div>
+          <div class="price-now">${item.buying_format && item.buying_format.startsWith("Auction") ? `<span class="price-label-inline">Bid</span> ` : ""}${fmtGbp(item.price_gbp)}</div>
+          ${item.bin_price_gbp ? `<div class="price-bin">BIN ${fmtGbp(item.bin_price_gbp)}</div>` : ""}
           ${item.original_price_gbp ? `<div class="price-was">Was ${fmtGbp(item.original_price_gbp)}</div>` : ""}
         </td>
         <td>
@@ -831,10 +836,11 @@
             <div class="compare-offer-row ${o.is_problematic ? "row-problematic" : ""}" title="${esc(rowTip)}">
               <div class="compare-offer-info">
                 <div class="compare-offer-retailer">${esc(o.retailer)}${o.is_problematic ? " • ⚠ Potentially Problematic" : ""}</div>
-                <div class="compare-offer-meta">${esc(o.stock_text)}${o.sale_badge ? " • " + esc(o.sale_badge) : ""}</div>
+                <div class="compare-offer-meta">${esc(o.stock_text)}${o.buying_format ? " • " + esc(o.buying_format) : ""}${o.sale_badge ? " • " + esc(o.sale_badge) : ""}</div>
               </div>
               <div class="compare-offer-right">
-                <div class="price-now compare-offer-price">${fmtGbp(o.price_gbp)}</div>
+                <div class="price-now compare-offer-price">${o.buying_format && o.buying_format.startsWith("Auction") ? `<span class="price-label-inline">Bid</span> ` : ""}${fmtGbp(o.price_gbp)}</div>
+                ${o.bin_price_gbp ? `<div class="price-bin">BIN ${fmtGbp(o.bin_price_gbp)}</div>` : ""}
               </div>
             </div>`;
               }
@@ -842,10 +848,11 @@
             <a class="compare-offer-row ${o.is_problematic ? "row-problematic" : ""}" href="${esc(o.url)}" target="_blank" rel="noopener noreferrer" title="${esc(rowTip)}">
               <div class="compare-offer-info">
                 <div class="compare-offer-retailer">${esc(o.retailer)}${o.is_problematic ? " • ⚠ Potentially Problematic" : ""}</div>
-                <div class="compare-offer-meta">${esc(o.stock_text)}${o.sale_badge ? " • " + esc(o.sale_badge) : ""}</div>
+                <div class="compare-offer-meta">${esc(o.stock_text)}${o.buying_format ? " • " + esc(o.buying_format) : ""}${o.sale_badge ? " • " + esc(o.sale_badge) : ""}</div>
               </div>
               <div class="compare-offer-right">
-                <div class="price-now compare-offer-price">${fmtGbp(o.price_gbp)}</div>
+                <div class="price-now compare-offer-price">${o.buying_format && o.buying_format.startsWith("Auction") ? `<span class="price-label-inline">Bid</span> ` : ""}${fmtGbp(o.price_gbp)}</div>
+                ${o.bin_price_gbp ? `<div class="price-bin">BIN ${fmtGbp(o.bin_price_gbp)}</div>` : ""}
                 <span class="compare-offer-link">Product ↗</span>
               </div>
             </a>`;
@@ -1294,6 +1301,7 @@
         maxPrice: els.maxPriceInput.value,
         maxHeight: els.maxHeightInput.value,
         maxItems: els.maxItemsInput.value,
+        ebayCacheMin: els.ebayCacheMinInput ? els.ebayCacheMinInput.value : "15",
         showInStock: els.showInStock.checked,
         showPreorder: els.showPreorder.checked,
         showOutOfStock: els.showOutOfStock.checked,
@@ -1337,6 +1345,9 @@
       if (typeof saved.maxPrice === "string") els.maxPriceInput.value = saved.maxPrice;
       if (typeof saved.maxHeight === "string") els.maxHeightInput.value = saved.maxHeight;
       if (typeof saved.maxItems === "string") els.maxItemsInput.value = saved.maxItems;
+      if (els.ebayCacheMinInput && typeof saved.ebayCacheMin === "string") {
+        els.ebayCacheMinInput.value = saved.ebayCacheMin;
+      }
       if (typeof saved.showInStock === "boolean") els.showInStock.checked = saved.showInStock;
       if (typeof saved.showPreorder === "boolean") els.showPreorder.checked = saved.showPreorder;
       if (typeof saved.showOutOfStock === "boolean") els.showOutOfStock.checked = saved.showOutOfStock;
@@ -1659,7 +1670,32 @@
   // Data hydration, Server-Sent Events (SSE) live UK scan, and real-time clocks
   // ---------------------------------------------------------------------------
   /** Hydrate UI state from a `/api/listings` or SSE `complete` payload. */
+  function getEbayCacheMinutesParam() {
+    if (!els.ebayCacheMinInput) return 15;
+    const raw = String(els.ebayCacheMinInput.value || "").trim();
+    if (raw === "") return 15;
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 0) return 15;
+    return Math.min(1440, n);
+  }
+
+  function renderEbayQuota(quota) {
+    const el = els.ebayQuotaPill;
+    if (!el || !quota || typeof quota.calls_today !== "number") return;
+    const used = Number(quota.calls_today || 0);
+    const limit = Number(quota.daily_limit || 5000);
+    const rem = Number(quota.remaining ?? Math.max(0, limit - used));
+    const pct = Number(quota.pct_used ?? (limit ? (used / limit) * 100 : 0));
+    const cacheMin = getEbayCacheMinutesParam();
+    el.textContent = `eBay API: ${used.toLocaleString("en-GB")} / ${limit.toLocaleString("en-GB")}`;
+    el.title = `eBay Browse API daily quota (${quota.date || "UTC"}): ${used.toLocaleString("en-GB")} used, ${rem.toLocaleString("en-GB")} remaining (${pct.toFixed(1)}%) • RAM cache: ${cacheMin} min`;
+    el.classList.remove("hidden", "quota-warn", "quota-crit");
+    if (pct >= 95) el.classList.add("quota-crit");
+    else if (pct >= 80) el.classList.add("quota-warn");
+  }
+
   function applyPayload(data) {
+    renderEbayQuota(data && data.ebay_quota);
     state.listings = data.listings || [];
     state.ambiguousListings = data.ambiguous_listings || [];
     state.sources = data.sources || [];
@@ -1696,6 +1732,7 @@
       const res = await fetch(`/api/listings?saved_only=1&allow_sodimm=${sodimm}`);
       if (res.ok) {
         const data = await res.json();
+        renderEbayQuota(data && data.ebay_quota);
         if (data && data.listings && data.listings.length > 0) {
           applyPayload(data);
           return;
@@ -1710,7 +1747,8 @@
     setScanningUi(true);
     try {
       const sodimm = els.includeSodimm.checked ? "1" : "0";
-      const res = await fetch(`/api/listings?allow_sodimm=${sodimm}`);
+      const ecm = encodeURIComponent(String(getEbayCacheMinutesParam()));
+      const res = await fetch(`/api/listings?allow_sodimm=${sodimm}&ebay_cache_min=${ecm}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       applyPayload(data);
@@ -1741,12 +1779,13 @@
     state.progressCooldownActive = false;
     setScanningUi(true);
     const sodimm = els.includeSodimm.checked ? "1" : "0";
+    const ecm = encodeURIComponent(String(getEbayCacheMinutesParam()));
     els.scanProgressPanel.classList.remove("hidden");
     els.progressBarFill.style.width = "4%";
     els.progressCounter.textContent = "0 / 12";
     els.sourcePills.replaceChildren();
 
-    const es = new EventSource(`/api/scan-stream?allow_sodimm=${sodimm}`);
+    const es = new EventSource(`/api/scan-stream?allow_sodimm=${sodimm}&ebay_cache_min=${ecm}`);
     state.activeEventSource = es;
 
     es.addEventListener("started", (ev) => {
@@ -1911,6 +1950,77 @@
     });
   });
 
+  async function openEbayDetailDialog(itemId, title, url) {
+    const dlg = document.getElementById("ebayDetailDialog");
+    const titleEl = document.getElementById("ebayDialogTitle");
+    const subEl = document.getElementById("ebayDialogSub");
+    const bodyEl = document.getElementById("ebayDialogBody");
+    const linkEl = document.getElementById("ebayDialogLink");
+    if (!dlg || !bodyEl) return;
+
+    if (titleEl) titleEl.textContent = title || "eBay UK Item Details";
+    if (subEl) subEl.textContent = `Item ID: ${itemId}`;
+    if (linkEl && url) linkEl.href = url;
+    bodyEl.innerHTML = `<p class="ebay-dialog-loading">Loading cached description &amp; Item Specifics…</p>`;
+    if (typeof dlg.showModal === "function") dlg.showModal();
+
+    try {
+      const res = await fetch(`/api/ebay-item?item_id=${encodeURIComponent(itemId)}`);
+      const d = await res.json();
+      if (!res.ok) {
+        bodyEl.innerHTML = `<p class="ebay-dialog-error">${esc(d.error || `HTTP ${res.status}`)}</p>`;
+        return;
+      }
+      const aspects = Array.isArray(d.aspects) ? d.aspects : [];
+      const aspectsHtml = aspects.length
+        ? `<div class="ebay-aspects-section">
+             <h4>Item Specifics</h4>
+             <dl class="ebay-aspects-grid">
+               ${aspects.map((a) => `<div class="ebay-aspect-row"><dt>${esc(a.name)}</dt><dd>${esc(a.value)}</dd></div>`).join("")}
+             </dl>
+           </div>`
+        : "";
+      const shortHtml = d.short_description
+        ? `<div class="ebay-desc-section"><h4>Summary</h4><p>${esc(d.short_description)}</p></div>`
+        : "";
+      const descHtml = d.description_text
+        ? `<div class="ebay-desc-section"><h4>Seller Description</h4><p>${esc(d.description_text)}</p></div>`
+        : "";
+      bodyEl.innerHTML = aspectsHtml + shortHtml + descHtml || `<p class="ebay-dialog-loading">No extra description text provided by seller.</p>`;
+    } catch (err) {
+      bodyEl.innerHTML = `<p class="ebay-dialog-error">Failed to load item details: ${esc(err.message)}</p>`;
+    }
+  }
+
+  if (els.listingsBody) {
+    els.listingsBody.addEventListener("click", (ev) => {
+      const btn = ev.target.closest(".badge-ebay-details");
+      if (!btn) return;
+      openEbayDetailDialog(
+        btn.getAttribute("data-ebay-item-id") || "",
+        btn.getAttribute("data-ebay-title") || "",
+        btn.getAttribute("data-ebay-url") || ""
+      );
+    });
+  }
+
+  const ebayDlg = document.getElementById("ebayDetailDialog");
+  const ebayDlgClose = document.getElementById("ebayDialogCloseBtn");
+  if (ebayDlg && ebayDlgClose) {
+    ebayDlgClose.addEventListener("click", () => ebayDlg.close());
+    ebayDlg.addEventListener("click", (ev) => {
+      if (ev.target === ebayDlg) ebayDlg.close();
+    });
+  }
+
+  if (els.ebayCacheMinInput) {
+    els.ebayCacheMinInput.addEventListener("change", () => {
+      saveUiState();
+      if (state.rawPayload && state.rawPayload.ebay_quota) {
+        renderEbayQuota(state.rawPayload.ebay_quota);
+      }
+    });
+  }
   [els.searchInput, els.clFilter, els.retailerFilter, els.profileFilter, els.colorFilter, els.conditionFilter, els.sortSelect, els.maxPriceInput, els.maxHeightInput, els.maxItemsInput].filter(Boolean).forEach((el) => {
     el.addEventListener("input", renderAll);
     el.addEventListener("change", renderAll);

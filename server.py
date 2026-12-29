@@ -50,6 +50,7 @@ from scraper.models import (
     is_excluded_system_or_non_kit,
 )
 from scraper.mpn_db import enrich_listings_mpn_urls
+from scraper.shm_cache import shm_load_json, shm_save_json
 from scraper.resolutions import (
     RESOLUTIONS_DB_PATH,
     apply_resolutions_to_snapshot,
@@ -61,8 +62,12 @@ from scraper.sources import (
     SOURCE_REGISTRY,
     _dedupe_ambiguous,
     append_mpn_conflict_ambiguous,
+    get_cached_ebay_item_detail,
+    get_ebay_cache_ttl_minutes,
+    get_ebay_quota_status,
     run_all_scrapers,
     run_source_entry,
+    set_ebay_cache_ttl_minutes,
 )
 from scraper.timings import (
     enrich_klevv_db_timings,
@@ -82,6 +87,161 @@ SCAN_COOLDOWN_SECONDS = 45
 _cache_lock = threading.Lock()
 _snapshot_file_lock = threading.Lock()
 _cache: Dict[bool, tuple[float, Dict[str, Any]]] = {}
+_last_scan_diff: Dict[str, Any] = {}
+_source_telemetry: Dict[str, Dict[str, Any]] = {}
+
+
+def _save_shm_server_cache() -> None:
+    """Mirror hydrated ``_cache`` (including eBay RAM listings) to volatile ``/dev/shm``."""
+    with _cache_lock:
+        payload = {
+            ("sodimm_1" if k else "sodimm_0"): {"ts": ts, "data": data}
+            for k, (ts, data) in _cache.items()
+        }
+    shm_save_json("server_cache.json", payload)
+
+
+def _load_shm_server_cache() -> None:
+    """Overlay fresher volatile ``/dev/shm`` cache entries onto ``_cache`` at startup."""
+    global _last_scan_diff, _source_telemetry
+    raw = shm_load_json("server_cache.json")
+    if raw:
+        with _cache_lock:
+            for key_str, entry in raw.items():
+                if not isinstance(entry, dict) or "data" not in entry or "ts" not in entry:
+                    continue
+                allow_sodimm = key_str == "sodimm_1"
+                shm_ts = float(entry["ts"])
+                cur = _cache.get(allow_sodimm)
+                if not cur or shm_ts > cur[0]:
+                    _cache[allow_sodimm] = (shm_ts, entry["data"])
+    diff_raw = shm_load_json("scan_diff.json")
+    if diff_raw and isinstance(diff_raw.get("summary"), dict):
+        _last_scan_diff = diff_raw["summary"]
+    tel_raw = shm_load_json("source_telemetry.json")
+    if tel_raw and isinstance(tel_raw.get("sources"), dict):
+        _source_telemetry = tel_raw["sources"]
+
+
+def _update_shm_scan_diff(listings: Any, scan_ts: float) -> Dict[str, Any]:
+    """Compute scan-to-scan price/listing churn and persist lightweight map to ``/dev/shm``."""
+    global _last_scan_diff
+    curr_prices: Dict[str, float] = {}
+    for item in listings or []:
+        if isinstance(item, dict):
+            sid = str(item.get("source_id") or "")
+            url = str(item.get("url") or "").split("?")[0]
+            price = item.get("price_gbp")
+        else:
+            sid = str(getattr(item, "source_id", "") or "")
+            url = str(getattr(item, "url", "") or "").split("?")[0]
+            price = getattr(item, "price_gbp", None)
+        if sid and url and price is not None:
+            try:
+                curr_prices[f"{sid}|{url}"] = float(price)
+            except (TypeError, ValueError):
+                pass
+
+    prev_raw = shm_load_json("scan_diff.json")
+    prev_prices = prev_raw.get("prices", {}) if isinstance(prev_raw, dict) else {}
+    prev_ts = prev_raw.get("ts") if isinstance(prev_raw, dict) else None
+
+    added = sum(1 for k in curr_prices if k not in prev_prices) if prev_prices else 0
+    removed = sum(1 for k in prev_prices if k not in curr_prices) if prev_prices else 0
+    drops = 0
+    increases = 0
+    for k, new_p in curr_prices.items():
+        if k in prev_prices:
+            try:
+                old_p = float(prev_prices[k])
+                if new_p < old_p - 0.01:
+                    drops += 1
+                elif new_p > old_p + 0.01:
+                    increases += 1
+            except (TypeError, ValueError):
+                pass
+
+    summary = {
+        "scan_ts": scan_ts,
+        "prev_scan_ts": prev_ts,
+        "total": len(curr_prices),
+        "added": added,
+        "removed": removed,
+        "price_drops": drops,
+        "price_increases": increases,
+    }
+    _last_scan_diff = summary
+    shm_save_json("scan_diff.json", {"ts": scan_ts, "summary": summary, "prices": curr_prices})
+    return summary
+
+
+def _update_shm_source_telemetry(sources_list: Any) -> Dict[str, Dict[str, Any]]:
+    """Update per-source timing and error counters in volatile ``/dev/shm``."""
+    global _source_telemetry
+    tel = dict(_source_telemetry)
+    for src in sources_list or []:
+        if isinstance(src, dict):
+            sid = str(src.get("source_id") or "")
+            dur = int(src.get("duration_ms") or 0)
+            status = str(src.get("status") or "ok")
+            err = src.get("error")
+        else:
+            sid = str(getattr(src, "source_id", "") or "")
+            dur = int(getattr(src, "duration_ms", 0) or 0)
+            status = str(getattr(src, "status", "ok") or "ok")
+            err = getattr(src, "error", None)
+        if not sid:
+            continue
+        prev = tel.get(sid, {"runs": 0, "errors": 0, "avg_ms": 0})
+        runs = int(prev.get("runs", 0)) + 1
+        errors = int(prev.get("errors", 0)) + (1 if status == "error" else 0)
+        prev_avg = float(prev.get("avg_ms", 0))
+        avg_ms = int(round(((prev_avg * (runs - 1)) + dur) / runs))
+        tel[sid] = {
+            "runs": runs,
+            "errors": errors,
+            "last_ms": dur,
+            "avg_ms": avg_ms,
+            "last_status": status,
+            "last_error": err if status == "error" else prev.get("last_error"),
+        }
+    _source_telemetry = tel
+    shm_save_json("source_telemetry.json", {"sources": tel})
+    return tel
+
+
+_EPHEMERAL_DISK_SOURCE_IDS = frozenset({"ebay_uk"})
+
+
+def _strip_ephemeral_sources_for_disk(data: Dict[str, Any]) -> Dict[str, Any]:
+    """Return a copy of scan payload with ephemeral API sources (e.g. eBay UK) omitted from disk."""
+    if not isinstance(data, dict):
+        return data
+    out = dict(data)
+    if isinstance(data.get("listings"), list):
+        filtered = [
+            item
+            for item in data["listings"]
+            if not (isinstance(item, dict) and item.get("source_id") in _EPHEMERAL_DISK_SOURCE_IDS)
+        ]
+        out["listings"] = filtered
+        if "total_listings" in out:
+            out["total_listings"] = len(filtered)
+    if isinstance(data.get("ambiguous_listings"), list):
+        filtered_amb = [
+            item
+            for item in data["ambiguous_listings"]
+            if not (isinstance(item, dict) and item.get("source_id") in _EPHEMERAL_DISK_SOURCE_IDS)
+        ]
+        out["ambiguous_listings"] = filtered_amb
+        if "total_ambiguous" in out:
+            out["total_ambiguous"] = len(filtered_amb)
+    if isinstance(data.get("sources"), list):
+        out["sources"] = [
+            ({**src, "count": 0} if isinstance(src, dict) and src.get("id") in _EPHEMERAL_DISK_SOURCE_IDS else src)
+            for src in data["sources"]
+        ]
+    return out
 
 
 def _load_disk_snapshots() -> None:
@@ -97,7 +257,7 @@ def _load_disk_snapshots() -> None:
                 if not isinstance(entry, dict) or "data" not in entry or "ts" not in entry:
                     continue
                 allow_sodimm = key_str == "sodimm_1"
-                data = entry["data"]
+                data = _strip_ephemeral_sources_for_disk(entry["data"])
                 if isinstance(data, dict) and isinstance(data.get("listings"), list):
                     data["listings"] = [
                         item for item in data["listings"] if not is_excluded_system_or_non_kit(item.get("title", ""))
@@ -123,6 +283,7 @@ def _load_disk_snapshots() -> None:
                 _cache[allow_sodimm] = (float(entry["ts"]), data)
     except Exception:
         pass
+    _load_shm_server_cache()
 
 
 def _save_disk_snapshot(allow_sodimm: bool, ts: float, data: Dict[str, Any]) -> None:
@@ -139,7 +300,7 @@ def _save_disk_snapshot(allow_sodimm: bool, ts: float, data: Dict[str, Any]) -> 
                 except Exception:
                     existing = {}
             key = "sodimm_1" if allow_sodimm else "sodimm_0"
-            existing[key] = {"ts": ts, "data": data}
+            existing[key] = {"ts": ts, "data": _strip_ephemeral_sources_for_disk(data)}
             tmp = SNAPSHOT_PATH.with_suffix(".tmp")
             tmp.write_text(json.dumps(existing, ensure_ascii=False), encoding="utf-8")
             tmp.replace(SNAPSHOT_PATH)
@@ -184,6 +345,10 @@ def _attach_cooldown_meta(
     out["cooldown_active"] = cooldown_active
     out["cooldown_remaining_s"] = remaining
     out["cooldown_seconds"] = SCAN_COOLDOWN_SECONDS
+    out["ebay_quota"] = get_ebay_quota_status()
+    out["ebay_cache_min"] = get_ebay_cache_ttl_minutes()
+    if _last_scan_diff:
+        out["scan_diff"] = _last_scan_diff
     return out
 
 
@@ -228,8 +393,11 @@ def get_cached_or_scan(
 
     data = run_all_scrapers(allow_sodimm=allow_sodimm)
     ts = time.time()
+    _update_shm_scan_diff(data.get("listings"), ts)
+    _update_shm_source_telemetry(data.get("sources"))
     with _cache_lock:
         _cache[allow_sodimm] = (ts, data)
+    _save_shm_server_cache()
     _save_disk_snapshot(allow_sodimm, ts, data)
     return _attach_cooldown_meta(data, ts, ts, cached=False)
 
@@ -533,6 +701,10 @@ class AppHandler(BaseHTTPRequestHandler):
                 "sources_configured": len(SOURCE_REGISTRY),
                 "supported_speeds": list(SUPPORTED_SPEEDS),
                 "speed_catalog": list(DISPLAY_SPEED_CATALOG),
+                "ebay_quota": get_ebay_quota_status(),
+                "ebay_cache_min": get_ebay_cache_ttl_minutes(),
+                "scan_diff": _last_scan_diff,
+                "source_telemetry": _source_telemetry,
             })
             return
 
@@ -540,15 +712,41 @@ class AppHandler(BaseHTTPRequestHandler):
             self._send_json(load_resolutions_db(db_path=RESOLUTIONS_DB_PATH))
             return
 
+        if path == "/api/ebay-item":
+            item_id = qs.get("item_id", [""])[0].strip()
+            if not item_id:
+                self._send_json({"error": "Missing item_id parameter"}, status=400)
+                return
+            detail = get_cached_ebay_item_detail(item_id)
+            if not detail:
+                self._send_json(
+                    {"error": "Item details not in RAM cache — run a Live Rescan UK to populate."},
+                    status=404,
+                )
+                return
+            self._send_json({"item_id": item_id, **detail})
+            return
+
         if path == "/api/listings":
             force = qs.get("refresh", ["0"])[0] == "1"
             allow_sodimm = qs.get("allow_sodimm", ["0"])[0] == "1"
             prefer_saved = qs.get("prefer_saved", ["0"])[0] == "1"
             saved_only = qs.get("saved_only", ["0"])[0] == "1"
+            ebay_cache_min = _parse_positive_float(qs.get("ebay_cache_min", [""])[0])
+            if qs.get("ebay_cache_min", [""])[0] == "0":
+                set_ebay_cache_ttl_minutes(0.0)
+            elif ebay_cache_min is not None:
+                set_ebay_cache_ttl_minutes(ebay_cache_min)
             if saved_only:
                 saved = get_saved_snapshot(allow_sodimm=allow_sodimm)
                 if not saved:
-                    self._send_json({"has_snapshot": False, "listings": [], "sources": []})
+                    self._send_json({
+                        "has_snapshot": False,
+                        "listings": [],
+                        "sources": [],
+                        "ebay_quota": get_ebay_quota_status(),
+                        "ebay_cache_min": get_ebay_cache_ttl_minutes(),
+                    })
                     return
                 data = saved
             else:
@@ -577,6 +775,12 @@ class AppHandler(BaseHTTPRequestHandler):
 
         if path == "/api/scan-stream":
             allow_sodimm = qs.get("allow_sodimm", ["0"])[0] == "1"
+            raw_ecm = qs.get("ebay_cache_min", [""])[0]
+            if raw_ecm != "":
+                try:
+                    set_ebay_cache_ttl_minutes(float(raw_ecm))
+                except ValueError:
+                    pass
             self._handle_sse_scan(allow_sodimm=allow_sodimm)
             return
 
@@ -871,16 +1075,43 @@ class AppHandler(BaseHTTPRequestHandler):
                 "ambiguous_listings": [a.to_dict() for a in all_ambiguous],
             }
             ts = time.time()
+            _update_shm_scan_diff(payload.get("listings"), ts)
+            _update_shm_source_telemetry(payload.get("sources"))
             with _cache_lock:
                 _cache[allow_sodimm] = (ts, payload)
+            _save_shm_server_cache()
             _save_disk_snapshot(allow_sodimm, ts, payload)
             emit("complete", _attach_cooldown_meta(payload, ts, ts, cached=False))
         except (BrokenPipeError, ConnectionResetError):
             return
 
 
+def _load_dotenv(env_path: Path | None = None) -> None:
+    """Load key=value pairs from a local .env file without overriding existing env vars."""
+    target = env_path or (BASE_DIR / ".env")
+    if not target.is_file():
+        return
+    try:
+        for raw_line in target.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            if line.startswith("export "):
+                line = line[7:].strip()
+            key, val = line.split("=", 1)
+            key = key.strip()
+            val = val.strip()
+            if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+                val = val[1:-1]
+            if key:
+                os.environ.setdefault(key, val)
+    except OSError as exc:
+        print(f"Warning: could not read {target}: {exc}", file=sys.stderr, flush=True)
+
+
 def main() -> None:
     """CLI entrypoint: hydrate saved snapshots and start the threaded HTTP server."""
+    _load_dotenv()
     parser = argparse.ArgumentParser(description="UK DDR5 RAM Kit Price Radar Server")
     parser.add_argument("--host", default="127.0.0.1", help="Host to bind (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=int(os.environ.get("PORT", "8765")), help="Port (default: 8765)")

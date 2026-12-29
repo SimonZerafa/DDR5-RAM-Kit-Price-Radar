@@ -150,6 +150,9 @@ class RamListing:
     sale_badge: Optional[str] = None
     voucher_code: Optional[str] = None
     shipping_note: Optional[str] = None
+    buying_format: Optional[str] = None
+    bin_price_gbp: Optional[float] = None
+    ebay_item_id: Optional[str] = None
     image_url: Optional[str] = None
     scraped_at: Optional[str] = None
     is_problematic: bool = False
@@ -2004,6 +2007,9 @@ def inspect_listing(
     sale_badge: Optional[str] = None,
     voucher_code: Optional[str] = None,
     shipping_note: Optional[str] = None,
+    buying_format: Optional[str] = None,
+    bin_price_gbp: Optional[float] = None,
+    ebay_item_id: Optional[str] = None,
     image_url: Optional[str] = None,
     scraped_at: Optional[str] = None,
     allow_sodimm: bool = False,
@@ -2180,6 +2186,9 @@ def inspect_listing(
             sale_badge=sale_badge,
             voucher_code=voucher_code,
             shipping_note=shipping_note,
+            buying_format=buying_format,
+            bin_price_gbp=round(float(bin_price_gbp), 2) if bin_price_gbp else None,
+            ebay_item_id=ebay_item_id,
             image_url=image_url,
             scraped_at=scraped_at,
         ),

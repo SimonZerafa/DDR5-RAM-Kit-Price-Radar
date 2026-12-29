@@ -14,10 +14,12 @@ import html as _html
 import json
 import os
 import re
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Callable, List, Dict, Any, Optional
 from urllib.parse import urljoin
 
@@ -26,6 +28,7 @@ from bs4 import BeautifulSoup
 
 from .dimensions import enrich_listings_dimensions
 from .http_client import DEFAULT_HEADERS, polite_get, polite_post
+from .shm_cache import shm_load_json, shm_save_json
 from .mpn_db import enrich_listings_mpn_urls
 from .models import (
     AmbiguousListing,
@@ -1081,6 +1084,141 @@ _EBAY_CONDITION_LABELS = {
     "2500": "Refurbished",
     "3000": "Used",
 }
+EBAY_DAILY_CALL_LIMIT = 5000
+EBAY_QUOTA_PATH = Path(__file__).resolve().parent.parent / "data" / "ebay_quota.json"
+_ebay_quota_lock = threading.Lock()
+_ebay_ram_cache_lock = threading.Lock()
+_ebay_item_cache: Dict[str, tuple[float, Dict[str, Any]]] = {}
+_ebay_search_cache: Dict[bool, tuple[float, List[RamListing], List[AmbiguousListing]]] = {}
+_ebay_cache_ttl_minutes: float = 15.0
+_EBAY_ITEM_CACHE_MAX = 500
+
+
+def _save_ebay_shm_cache() -> None:
+    """Persist eBay RAM caches and TTL to volatile ``/dev/shm`` across restarts."""
+    with _ebay_ram_cache_lock:
+        payload = {
+            "ttl_minutes": _ebay_cache_ttl_minutes,
+            "items": {
+                iid: {"ts": ts, "detail": detail}
+                for iid, (ts, detail) in _ebay_item_cache.items()
+            },
+            "searches": {
+                ("1" if sodimm else "0"): {
+                    "ts": ts,
+                    "listings": [asdict(x) for x in listings],
+                    "ambiguous": [asdict(a) for a in ambs],
+                }
+                for sodimm, (ts, listings, ambs) in _ebay_search_cache.items()
+            },
+        }
+    shm_save_json("ebay_ram_cache.json", payload)
+
+
+def _load_ebay_shm_cache() -> None:
+    """Hydrate eBay RAM caches from volatile ``/dev/shm`` on module startup."""
+    raw = shm_load_json("ebay_ram_cache.json")
+    if not raw:
+        return
+    with _ebay_ram_cache_lock:
+        global _ebay_cache_ttl_minutes
+        try:
+            if "ttl_minutes" in raw:
+                _ebay_cache_ttl_minutes = max(0.0, min(1440.0, float(raw["ttl_minutes"])))
+        except (TypeError, ValueError):
+            pass
+        if isinstance(raw.get("items"), dict):
+            for iid, entry in raw["items"].items():
+                if isinstance(entry, dict) and "ts" in entry and isinstance(entry.get("detail"), dict):
+                    _ebay_item_cache[str(iid)] = (float(entry["ts"]), entry["detail"])
+        if isinstance(raw.get("searches"), dict):
+            for key, entry in raw["searches"].items():
+                if not isinstance(entry, dict) or "ts" not in entry:
+                    continue
+                sodimm = key == "1"
+                try:
+                    listings = [RamListing(**r) for r in (entry.get("listings") or []) if isinstance(r, dict)]
+                    ambs = [AmbiguousListing(**a) for a in (entry.get("ambiguous") or []) if isinstance(a, dict)]
+                    _ebay_search_cache[sodimm] = (float(entry["ts"]), listings, ambs)
+                except Exception:
+                    continue
+
+
+_load_ebay_shm_cache()
+
+
+def get_ebay_cache_ttl_minutes() -> float:
+    """Return the minimum RAM cache retention window (in minutes) for eBay UK results."""
+    with _ebay_ram_cache_lock:
+        return _ebay_cache_ttl_minutes
+
+
+def set_ebay_cache_ttl_minutes(minutes: float) -> float:
+    """Set the minimum RAM cache retention window (in minutes, clamped 0–1440) for eBay UK results."""
+    clamped = max(0.0, min(1440.0, float(minutes)))
+    with _ebay_ram_cache_lock:
+        global _ebay_cache_ttl_minutes
+        _ebay_cache_ttl_minutes = clamped
+    _save_ebay_shm_cache()
+    return clamped
+
+
+def _utc_today_str() -> str:
+    """Return today's UTC date as YYYY-MM-DD for eBay daily quota tracking."""
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+
+def _format_ebay_quota(today: str, calls: int) -> Dict[str, Any]:
+    """Build normalized eBay API daily quota status dictionary."""
+    safe_calls = max(0, int(calls))
+    return {
+        "date": today,
+        "calls_today": safe_calls,
+        "daily_limit": EBAY_DAILY_CALL_LIMIT,
+        "remaining": max(0, EBAY_DAILY_CALL_LIMIT - safe_calls),
+        "pct_used": round((safe_calls / EBAY_DAILY_CALL_LIMIT) * 100.0, 2),
+    }
+
+
+def get_ebay_quota_status() -> Dict[str, Any]:
+    """Read today's local eBay Browse API call counter without modifying disk."""
+    today = _utc_today_str()
+    with _ebay_quota_lock:
+        if EBAY_QUOTA_PATH.exists():
+            try:
+                raw = json.loads(EBAY_QUOTA_PATH.read_text(encoding="utf-8"))
+                if isinstance(raw, dict) and raw.get("date") == today:
+                    return _format_ebay_quota(today, int(raw.get("calls_today", 0)))
+            except Exception:
+                pass
+    return _format_ebay_quota(today, 0)
+
+
+def _record_ebay_api_calls(count: int = 1) -> Dict[str, Any]:
+    """Atomically increment today's local eBay API call count in ``data/ebay_quota.json``."""
+    delta = max(0, int(count))
+    today = _utc_today_str()
+    with _ebay_quota_lock:
+        calls = 0
+        if EBAY_QUOTA_PATH.exists():
+            try:
+                raw = json.loads(EBAY_QUOTA_PATH.read_text(encoding="utf-8"))
+                if isinstance(raw, dict) and raw.get("date") == today:
+                    calls = max(0, int(raw.get("calls_today", 0)))
+            except Exception:
+                calls = 0
+        calls += delta
+        try:
+            EBAY_QUOTA_PATH.parent.mkdir(parents=True, exist_ok=True)
+            tmp = EBAY_QUOTA_PATH.with_suffix(".tmp")
+            tmp.write_text(
+                json.dumps({"date": today, "calls_today": calls, "daily_limit": EBAY_DAILY_CALL_LIMIT}),
+                encoding="utf-8",
+            )
+            tmp.replace(EBAY_QUOTA_PATH)
+        except Exception:
+            pass
+        return _format_ebay_quota(today, calls)
 
 
 def _get_ebay_access_token(client_id: str, client_secret: str) -> str:
@@ -1102,11 +1240,81 @@ def _get_ebay_access_token(client_id: str, client_secret: str) -> str:
     return resp.json()["access_token"]
 
 
+def _strip_ebay_html(raw_html: str) -> str:
+    """Convert eBay seller HTML description to compact plain text."""
+    if not raw_html:
+        return ""
+    text = BeautifulSoup(raw_html, "html.parser").get_text(" ", strip=True)
+    return re.sub(r"\s+", " ", _html.unescape(text)).strip()[:3000]
+
+
+def _fetch_ebay_item_details(
+    item_id: str,
+    headers: Dict[str, str],
+    ttl_seconds: float,
+) -> tuple[Dict[str, Any], int]:
+    """Fetch and RAM-cache eBay Browse ``getItem`` description, Item Specifics, and MPN."""
+    now_ts = time.time()
+    if ttl_seconds > 0:
+        with _ebay_ram_cache_lock:
+            cached = _ebay_item_cache.get(item_id)
+            if cached and (now_ts - cached[0]) < ttl_seconds:
+                return cached[1], 0
+
+    try:
+        resp = polite_get(
+            f"https://api.ebay.com/buy/browse/v1/item/{item_id}",
+            headers=headers,
+            timeout=12,
+        )
+        resp.raise_for_status()
+        payload = resp.json()
+    except Exception:
+        return {}, 1
+
+    aspects_parts: List[str] = []
+    aspects_list: List[Dict[str, str]] = []
+    aspect_mpn = ""
+    aspect_brand = ""
+    for asp in payload.get("localizedAspects") or []:
+        if not isinstance(asp, dict):
+            continue
+        aname = str(asp.get("name") or "").strip()
+        aval = str(asp.get("value") or "").strip()
+        if not aname or not aval:
+            continue
+        aspects_parts.append(f"{aname}: {aval}")
+        aspects_list.append({"name": aname, "value": aval})
+        low_name = aname.lower()
+        if low_name == "mpn" and not aspect_mpn:
+            aspect_mpn = aval
+        elif low_name == "brand" and not aspect_brand:
+            aspect_brand = aval
+
+    detail = {
+        "mpn": str(payload.get("mpn") or aspect_mpn or "").strip(),
+        "brand": str(payload.get("brand") or aspect_brand or "").strip(),
+        "short_description": str(payload.get("shortDescription") or "").strip(),
+        "description_text": _strip_ebay_html(str(payload.get("description") or "")),
+        "aspects_text": " ".join(aspects_parts),
+        "aspects": aspects_list,
+    }
+
+    with _ebay_ram_cache_lock:
+        _ebay_item_cache[item_id] = (time.time(), detail)
+        if len(_ebay_item_cache) > _EBAY_ITEM_CACHE_MAX:
+            oldest_key = min(_ebay_item_cache, key=lambda k: _ebay_item_cache[k][0])
+            _ebay_item_cache.pop(oldest_key, None)
+
+    return detail, 1
+
+
 def scrape_ebay_uk(
     allow_sodimm: bool = False,
     ambiguous_out: Optional[List[AmbiguousListing]] = None,
+    cache_ttl_minutes: Optional[float] = None,
 ) -> List[RamListing]:
-    """Query eBay UK Browse API for New/Used GB listings, strictly excluding For Parts/Spares."""
+    """Query eBay UK Browse API for New/Used GB listings, enriching descriptions in RAM only."""
     client_id = os.environ.get("EBAY_CLIENT_ID", "").strip()
     client_secret = os.environ.get("EBAY_CLIENT_SECRET", "").strip()
     if not client_id or not client_secret:
@@ -1114,6 +1322,17 @@ def scrape_ebay_uk(
             "Set EBAY_CLIENT_ID & EBAY_CLIENT_SECRET to query eBay UK Browse API "
             "(direct HTML scraping is blocked by eBay 403 WAF)"
         )
+
+    ttl_min = get_ebay_cache_ttl_minutes() if cache_ttl_minutes is None else max(0.0, float(cache_ttl_minutes))
+    ttl_seconds = ttl_min * 60.0
+    now_ts = time.time()
+    if ttl_seconds > 0:
+        with _ebay_ram_cache_lock:
+            cached_scan = _ebay_search_cache.get(allow_sodimm)
+            if cached_scan and (now_ts - cached_scan[0]) < ttl_seconds:
+                if ambiguous_out is not None and cached_scan[2]:
+                    ambiguous_out.extend(cached_scan[2])
+                return list(cached_scan[1])
 
     token = _get_ebay_access_token(client_id, client_secret)
     headers = {
@@ -1132,9 +1351,10 @@ def scrape_ebay_uk(
         "ddr5 128gb 2x64gb",
     ]
     results: List[RamListing] = []
+    local_ambiguous: List[AmbiguousListing] = []
     now = _now_iso()
 
-    for q in queries:
+    def _run_ebay_search(q: str) -> tuple[List[dict], int]:
         try:
             resp = polite_get(
                 "https://api.ebay.com/buy/browse/v1/item_summary/search",
@@ -1148,79 +1368,167 @@ def scrape_ebay_uk(
                 timeout=12,
             )
             resp.raise_for_status()
-            payload = resp.json()
+            return list(resp.json().get("itemSummaries") or []), 1
         except Exception:
+            return [], 1
+
+    total_calls = 0
+    candidate_items: List[dict] = []
+    seen_item_ids: set[str] = set()
+    with ThreadPoolExecutor(max_workers=min(3, len(queries))) as pool:
+        futs = [pool.submit(_run_ebay_search, q) for q in queries]
+        for fut in as_completed(futs):
+            summaries, q_calls = fut.result()
+            total_calls += q_calls
+            for item in summaries:
+                cond_id = str(item.get("conditionId") or "")
+                cond_raw = str(item.get("condition") or "").lower()
+                if cond_id == "7000" or "parts" in cond_raw or "not working" in cond_raw or "spares" in cond_raw:
+                    continue
+                if cond_id and cond_id not in _EBAY_ALLOWED_CONDITION_IDS:
+                    continue
+                iid = str(item.get("itemId") or "").strip()
+                dedupe_key = iid or str(item.get("itemWebUrl") or item.get("title") or "")
+                if dedupe_key in seen_item_ids:
+                    continue
+                seen_item_ids.add(dedupe_key)
+                candidate_items.append(item)
+
+    unique_ids = [str(it.get("itemId")).strip() for it in candidate_items if it.get("itemId")]
+    details_by_id: Dict[str, Dict[str, Any]] = {}
+    if unique_ids:
+        with ThreadPoolExecutor(max_workers=min(3, len(unique_ids))) as pool:
+            futs = {pool.submit(_fetch_ebay_item_details, iid, headers, ttl_seconds): iid for iid in unique_ids}
+            for fut in as_completed(futs):
+                iid = futs[fut]
+                detail, d_calls = fut.result()
+                total_calls += d_calls
+                if detail:
+                    details_by_id[iid] = detail
+
+    if total_calls:
+        _record_ebay_api_calls(total_calls)
+
+    for item in candidate_items:
+        cond_id = str(item.get("conditionId") or "")
+        cond_raw = str(item.get("condition") or "").lower()
+        iid = str(item.get("itemId") or "").strip()
+        detail = details_by_id.get(iid, {})
+
+        title = item.get("title") or ""
+        opts = {str(o).upper() for o in (item.get("buyingOptions") or [])}
+        has_bin = "FIXED_PRICE" in opts
+        has_offer = "BEST_OFFER" in opts
+        has_auction = "AUCTION" in opts
+
+        if has_auction:
+            buying_format = "Auction (BIN)" if has_bin else "Auction"
+        elif has_offer:
+            buying_format = "Best Offer (BIN)" if has_bin else "Best Offer"
+        elif has_bin:
+            buying_format = "Buy It Now"
+        else:
+            buying_format = None
+
+        # Include cheapest UK postage if present
+        shipping_cost = 0.0
+        shipping_note = "UK Postage"
+        ship_opts = item.get("shippingOptions") or []
+        if ship_opts and isinstance(ship_opts[0], dict):
+            sc = (ship_opts[0].get("shippingCost") or {}).get("value")
+            try:
+                if sc is not None:
+                    shipping_cost = float(sc)
+                    shipping_note = "Free UK P&P" if shipping_cost == 0 else f"+£{shipping_cost:.2f} P&P"
+            except (TypeError, ValueError):
+                pass
+
+        def _gbp_total(p_obj: Any) -> Optional[float]:
+            if not isinstance(p_obj, dict) or p_obj.get("currency") != "GBP":
+                return None
+            try:
+                return round(float(p_obj["value"]) + shipping_cost, 2)
+            except (KeyError, TypeError, ValueError):
+                return None
+
+        fixed_total = _gbp_total(item.get("price"))
+        bid_total = _gbp_total(item.get("currentBidPrice"))
+
+        if has_auction and bid_total is not None:
+            total_price = bid_total
+            bin_price_gbp = fixed_total if (has_bin and fixed_total is not None) else None
+        elif fixed_total is not None:
+            total_price = fixed_total
+            bin_price_gbp = None
+        else:
             continue
 
-        for item in payload.get("itemSummaries", []):
-            cond_id = str(item.get("conditionId") or "")
-            cond_raw = str(item.get("condition") or "").lower()
-            if cond_id == "7000" or "parts" in cond_raw or "not working" in cond_raw or "spares" in cond_raw:
-                continue
-            if cond_id and cond_id not in _EBAY_ALLOWED_CONDITION_IDS:
-                continue
-
-            title = item.get("title") or ""
-            price_obj = item.get("price") or {}
-            if price_obj.get("currency") != "GBP":
-                continue
+        orig_price = None
+        mkt = item.get("marketingPrice") or {}
+        orig_obj = mkt.get("originalPrice") or {}
+        if orig_obj.get("currency") == "GBP" and orig_obj.get("value"):
             try:
-                base_price = float(price_obj["value"])
-            except (KeyError, TypeError, ValueError):
-                continue
+                op = float(orig_obj["value"]) + shipping_cost
+                if op > total_price:
+                    orig_price = round(op, 2)
+            except (TypeError, ValueError):
+                pass
 
-            # Include cheapest UK postage if present
-            shipping_cost = 0.0
-            shipping_note = "UK Postage"
-            ship_opts = item.get("shippingOptions") or []
-            if ship_opts and isinstance(ship_opts[0], dict):
-                sc = (ship_opts[0].get("shippingCost") or {}).get("value")
-                try:
-                    if sc is not None:
-                        shipping_cost = float(sc)
-                        shipping_note = "Free UK P&P" if shipping_cost == 0 else f"+£{shipping_cost:.2f} P&P"
-                except (TypeError, ValueError):
-                    pass
+        condition_label = _EBAY_CONDITION_LABELS.get(cond_id, "Used" if "used" in cond_raw else "New")
+        item_url = item.get("itemWebUrl") or "https://www.ebay.co.uk"
+        img_url = (item.get("image") or {}).get("imageUrl")
 
-            total_price = round(base_price + shipping_cost, 2)
-            orig_price = None
-            mkt = item.get("marketingPrice") or {}
-            orig_obj = mkt.get("originalPrice") or {}
-            if orig_obj.get("currency") == "GBP" and orig_obj.get("value"):
-                try:
-                    op = float(orig_obj["value"]) + shipping_cost
-                    if op > total_price:
-                        orig_price = round(op, 2)
-                except (TypeError, ValueError):
-                    pass
+        ebay_mpn = extract_mpn(str(detail.get("mpn") or item.get("mpn") or ""))
+        extra_parts = [
+            title,
+            str(detail.get("brand") or ""),
+            str(detail.get("short_description") or item.get("shortDescription") or ""),
+            str(detail.get("aspects_text") or ""),
+            str(detail.get("description_text") or ""),
+        ]
+        _record_item(
+            results,
+            local_ambiguous,
+            title=title,
+            retailer="eBay UK",
+            source_id="ebay_uk",
+            price_gbp=total_price,
+            url=item_url,
+            extra_text=" ".join(p for p in extra_parts if p),
+            mpn=ebay_mpn,
+            stock_status="in_stock",
+            stock_text=condition_label,
+            condition=condition_label,
+            original_price_gbp=orig_price,
+            is_short_term_sale=bool(orig_price and orig_price > total_price),
+            shipping_note=shipping_note,
+            buying_format=buying_format,
+            bin_price_gbp=bin_price_gbp,
+            ebay_item_id=iid or None,
+            image_url=img_url,
+            scraped_at=now,
+            allow_sodimm=allow_sodimm,
+        )
 
-            condition_label = _EBAY_CONDITION_LABELS.get(cond_id, "Used" if "used" in cond_raw else "New")
-            item_url = item.get("itemWebUrl") or "https://www.ebay.co.uk"
-            img_url = (item.get("image") or {}).get("imageUrl")
+    deduped = _dedupe_listings(results)
+    if ambiguous_out is not None and local_ambiguous:
+        ambiguous_out.extend(local_ambiguous)
+    with _ebay_ram_cache_lock:
+        _ebay_search_cache[allow_sodimm] = (time.time(), list(deduped), list(local_ambiguous))
+    _save_ebay_shm_cache()
+    return deduped
 
-            ebay_mpn = extract_mpn(str(item.get("mpn") or ""))
-            _record_item(
-                results,
-                ambiguous_out,
-                title=title,
-                retailer="eBay UK",
-                source_id="ebay_uk",
-                price_gbp=total_price,
-                url=item_url,
-                extra_text=f"{title} {item.get('shortDescription') or ''}",
-                mpn=ebay_mpn,
-                stock_status="in_stock",
-                stock_text=condition_label,
-                condition=condition_label,
-                original_price_gbp=orig_price,
-                is_short_term_sale=bool(orig_price and orig_price > total_price),
-                shipping_note=shipping_note,
-                image_url=img_url,
-                scraped_at=now,
-                allow_sodimm=allow_sodimm,
-            )
 
-    return _dedupe_listings(results)
+def get_cached_ebay_item_detail(item_id: str) -> Optional[Dict[str, Any]]:
+    """Return cached eBay ``getItem`` details from RAM/shm without making any API call."""
+    key = str(item_id or "").strip()
+    if not key:
+        return None
+    with _ebay_ram_cache_lock:
+        entry = _ebay_item_cache.get(key)
+        if entry:
+            return dict(entry[1])
+    return None
 
 
 # ---------------------------------------------------------------------------
